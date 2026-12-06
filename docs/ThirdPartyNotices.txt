@@ -1,0 +1,6 @@
+# Third-Party Notices
+
+## Flux v0.7.0 (Adapted CPU/Air-Gapped Modules)
+- License: Apache License 2.0
+- Scope: flux_core/{retrieval.py, sources.py, workspace.py, repomap.py, surgical.py, plan_act.py, sentinel.py, context.py, budget.py}
+- Excluded: CUDA modules, web_session, google_tools.

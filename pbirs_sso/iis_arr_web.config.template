@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- IIS ARR Reverse Proxy Template (T8.3) for Windows Server 2022 -->
+<configuration>
+  <system.webServer>
+    <rewrite>
+      <rules>
+        <rule name="StripExternalXBimHeaders" stopProcessing="false">
+          <match url=".*" />
+          <serverVariables>
+            <set name="HTTP_X_BIM_USER" value="" />
+            <set name="HTTP_X_BIM_TS" value="" />
+            <set name="HTTP_X_BIM_SIG" value="" />
+            <set name="HTTP_X_BIM_DOMAINS" value="" />
+          </serverVariables>
+          <action type="None" />
+        </rule>
+        <rule name="ProxyApi" stopProcessing="true">
+          <match url="^api/(.*)" />
+          <action type="Rewrite" url="http://127.0.0.1:8000/api/{R:1}" />
+        </rule>
+        <rule name="ProxyReports" stopProcessing="true">
+          <match url="^reports/(.*)" />
+          <action type="Rewrite" url="http://127.0.0.1:8080/reports/{R:1}" />
+        </rule>
+        <rule name="ProxyPortal" stopProcessing="true">
+          <match url="(.*)" />
+          <action type="Rewrite" url="http://127.0.0.1:3000/{R:1}" />
+        </rule>
+      </rules>
+    </rewrite>
+    <httpProtocol>
+      <customHeaders>
+        <add name="X-Frame-Options" value="SAMEORIGIN" />
+        <add name="Content-Security-Policy" value="frame-ancestors 'self';" />
+      </customHeaders>
+    </httpProtocol>
+  </system.webServer>
+</configuration>

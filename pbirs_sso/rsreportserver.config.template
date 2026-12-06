@@ -1,0 +1,17 @@
+<!-- PBIRS rsreportserver.config Custom Authentication Template (T8.2) -->
+<Configuration>
+  <Authentication>
+    <AuthenticationTypes>
+      <Custom />
+    </AuthenticationTypes>
+    <EnableAuthPersistence>true</EnableAuthPersistence>
+  </Authentication>
+  <Extensions>
+    <Security>
+      <Extension Name="Custom" Type="BimPortalCustomAuth.CustomAuthExtension, BimPortalCustomAuth" />
+    </Security>
+    <Authentication>
+      <Extension Name="Custom" Type="BimPortalCustomAuth.CustomAuthExtension, BimPortalCustomAuth" />
+    </Authentication>
+  </Extensions>
+</Configuration>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <AssemblyName>BimPortalCustomAuth</AssemblyName>
+    <RootNamespace>BimPortalCustomAuth</RootNamespace>
+    <OutputType>Library</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.Web" />
+    <!-- Reference Microsoft.ReportingServices.Interfaces.dll from PBIRS installation folder -->
+  </ItemGroup>
+</Project>

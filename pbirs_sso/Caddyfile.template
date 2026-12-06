@@ -1,0 +1,63 @@
+# Caddy Reverse Proxy Template (T8.1, T8.3)
+# Serves Portal (/), API (/api/*), PBIRS (/reports/*, /reportserver/*), and Speckle (/speckle/*)
+# under a single HTTPS origin so auth cookies remain First-Party inside iframes.
+
+{$PORTAL_DOMAIN:localhost} {
+	# Security & iframe Same-Origin headers
+	header {
+		X-Frame-Options "SAMEORIGIN"
+		Content-Security-Policy "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'self'; connect-src 'self' wss://{$PORTAL_DOMAIN:localhost};"
+		-Server
+	}
+
+	# Backend API
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# PBIRS behind Edge Auth (strips any client-supplied X-BIM-* headers first)
+	handle /reports/* {
+		request_header -X-BIM-User
+		request_header -X-BIM-Ts
+		request_header -X-BIM-Sig
+		request_header -X-BIM-Domains
+		forward_auth backend:8000 {
+			uri /internal/auth/verify
+			header_up X-Forwarded-Uri {uri}
+			copy_headers X-BIM-User X-BIM-Ts X-BIM-Sig X-BIM-Domains
+		}
+		reverse_proxy {$PBIRS_INTERNAL_URL:host.docker.internal:8080}
+	}
+
+	handle /reportserver/* {
+		request_header -X-BIM-User
+		request_header -X-BIM-Ts
+		request_header -X-BIM-Sig
+		request_header -X-BIM-Domains
+		forward_auth backend:8000 {
+			uri /internal/auth/verify
+			header_up X-Forwarded-Uri {uri}
+			copy_headers X-BIM-User X-BIM-Ts X-BIM-Sig X-BIM-Domains
+		}
+		reverse_proxy {$PBIRS_INTERNAL_URL:host.docker.internal:8080}
+	}
+
+	# Self-Hosted Speckle behind Edge Auth
+	handle /speckle/* {
+		request_header -X-BIM-User
+		request_header -X-BIM-Ts
+		request_header -X-BIM-Sig
+		request_header -X-BIM-Domains
+		forward_auth backend:8000 {
+			uri /internal/auth/verify
+			header_up X-Forwarded-Uri {uri}
+			copy_headers X-BIM-User X-BIM-Ts X-BIM-Sig X-BIM-Domains
+		}
+		reverse_proxy speckle-server:3001
+	}
+
+	# Next.js Portal
+	handle {
+		reverse_proxy portal:3000
+	}
+}

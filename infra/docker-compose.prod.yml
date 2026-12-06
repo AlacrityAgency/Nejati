@@ -1,0 +1,160 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    platform: linux/amd64
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      # Native Linux volume ONLY (NEVER mount PostgreSQL data on Windows SMB)
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    platform: linux/amd64
+    restart: always
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      # Native Linux volume ONLY
+      - redis_data:/data
+    networks:
+      - internal_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    image: bim-portal/backend:latest
+    platform: linux/amd64
+    restart: always
+    environment:
+      APP_ENV: ${APP_ENV}
+      MOCK_PBI_MODE: ${MOCK_PBI_MODE}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: ${REDIS_URL}
+      JWT_LOCAL_SIGNING_KEY: ${JWT_LOCAL_SIGNING_KEY}
+      PROVIDER_KEY_ENC_SECRET: ${PROVIDER_KEY_ENC_SECRET}
+      PBIRS_SSO_SHARED_SECRET: ${PBIRS_SSO_SHARED_SECRET}
+      PBIRS_INTERNAL_URL: ${PBIRS_INTERNAL_URL}
+      SPECKLE_INTERNAL_URL: ${SPECKLE_INTERNAL_URL}
+      PROJECTS_SMB_MOUNT_PATH: /mnt/bim_projects
+      ARTIFACTS_JAIL_ROOT: /mnt/bim_projects
+      TIKTOKEN_CACHE_DIR: /app/flux_core/tokenizer_cache
+    volumes:
+      # Only Inbox/Staging/Versions/Artifacts/Backups/Diagnostics from SMB
+      - ${PROJECTS_SMB_MOUNT_PATH}:/mnt/bim_projects
+    networks:
+      - internal_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery-fast:
+    image: bim-portal/workers:latest
+    platform: linux/amd64
+    restart: always
+    command: ["celery", "-A", "workers.celery_app", "worker", "-B", "-Q", "fast", "--concurrency=2", "--loglevel=info"]
+    environment:
+      APP_ENV: ${APP_ENV}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: ${REDIS_URL}
+      PROJECTS_SMB_MOUNT_PATH: /mnt/bim_projects
+      ARTIFACTS_JAIL_ROOT: /mnt/bim_projects
+      OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD}
+      EMBEDDING_ONNX_MODEL_PATH: ${EMBEDDING_ONNX_MODEL_PATH}
+    volumes:
+      - ${PROJECTS_SMB_MOUNT_PATH}:/mnt/bim_projects
+    networks:
+      - internal_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery-slow:
+    image: bim-portal/workers:latest
+    platform: linux/amd64
+    restart: always
+    command: ["celery", "-A", "workers.celery_app", "worker", "-Q", "slow", "--concurrency=2", "--loglevel=info"]
+    cpus: "0.50"
+    environment:
+      APP_ENV: ${APP_ENV}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      REDIS_URL: ${REDIS_URL}
+      PROJECTS_SMB_MOUNT_PATH: /mnt/bim_projects
+      ARTIFACTS_JAIL_ROOT: /mnt/bim_projects
+      OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD}
+      EMBEDDING_ONNX_MODEL_PATH: ${EMBEDDING_ONNX_MODEL_PATH}
+    volumes:
+      - ${PROJECTS_SMB_MOUNT_PATH}:/mnt/bim_projects
+    networks:
+      - internal_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  portal:
+    image: bim-portal/portal:latest
+    platform: linux/amd64
+    restart: always
+    environment:
+      PORTAL_DOMAIN: ${PORTAL_DOMAIN}
+      MOCK_PBI_MODE: ${MOCK_PBI_MODE}
+    networks:
+      - internal_net
+    depends_on:
+      - backend
+
+  caddy:
+    image: caddy:2.8-alpine
+    platform: linux/amd64
+    restart: always
+    ports:
+      - "443:443"
+    volumes:
+      - ../pbirs_sso/Caddyfile.template:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - internal_net
+    depends_on:
+      - portal
+      - backend
+
+networks:
+  internal_net:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  redis_data:
+  caddy_data:
+  caddy_config:

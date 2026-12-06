@@ -1,0 +1,26 @@
+# Secrets & Environment
+.env
+infra/.env
+*.key
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+*.egg-info/
+
+# Node / Next.js
+node_modules/
+portal/.next/
+portal/out/
+
+# Large Synthetic Datasets & Offline Payloads
+/tmp/bim_synth/
+tests/synthetic_data_gen/output/
+dist/
+payload/
+*.iso
+*.zst
+.DS_Store

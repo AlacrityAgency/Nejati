@@ -1,0 +1,101 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_dev_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_dev_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    env_file: .env.example
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ../backend:/app/backend
+      - ../flux_core:/app/flux_core
+      - ../db:/app/db
+      - dev_projects_data:/mnt/bim_projects
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery-fast:
+    build:
+      context: ..
+      dockerfile: workers/Dockerfile
+    restart: unless-stopped
+    command: ["celery", "-A", "workers.celery_app", "worker", "-Q", "fast", "--concurrency=2", "--loglevel=info"]
+    env_file: .env.example
+    volumes:
+      - ../workers:/app/workers
+      - ../backend:/app/backend
+      - ../flux_core:/app/flux_core
+      - dev_projects_data:/mnt/bim_projects
+    depends_on:
+      - redis
+      - postgres
+
+  celery-slow:
+    build:
+      context: ..
+      dockerfile: workers/Dockerfile
+    restart: unless-stopped
+    command: ["celery", "-A", "workers.celery_app", "worker", "-Q", "slow", "--concurrency=1", "--loglevel=info"]
+    env_file: .env.example
+    cpus: "0.50"
+    volumes:
+      - ../workers:/app/workers
+      - ../backend:/app/backend
+      - ../flux_core:/app/flux_core
+      - dev_projects_data:/mnt/bim_projects
+    depends_on:
+      - redis
+      - postgres
+
+  portal:
+    build:
+      context: ..
+      dockerfile: portal/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE: http://localhost:8000
+      MOCK_PBI_MODE: ${MOCK_PBI_MODE}
+    depends_on:
+      - backend
+
+volumes:
+  postgres_dev_data:
+  redis_dev_data:
+  dev_projects_data:
