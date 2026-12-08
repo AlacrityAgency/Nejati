@@ -8,6 +8,9 @@ infra/.env
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
 .venv/
 *.egg-info/
 
@@ -15,6 +18,7 @@ __pycache__/
 node_modules/
 portal/.next/
 portal/out/
+*.tsbuildinfo
 
 # Large Synthetic Datasets & Offline Payloads
 /tmp/bim_synth/
@@ -24,6 +28,7 @@ payload/
 *.iso
 *.zst
 .DS_Store
+.superagent/
 
 # Unimportant Documents
 bim_4d_5d.md
