@@ -38,7 +38,7 @@ export function WorkspaceSwitcher({
       aria-label="انتخاب فضای پروژه"
       value={currentProjectCode}
       onChange={handleChange}
-      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-800"
+      className="rounded-xl border border-line-strong bg-subtle px-3 py-1.5 text-xs font-semibold text-ink outline-none transition-colors hover:border-brand focus:border-brand sm:text-sm"
     >
       {projects.map((p) => (
         <option key={p.project_code} value={p.project_code}>

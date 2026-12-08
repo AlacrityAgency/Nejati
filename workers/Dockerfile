@@ -21,6 +21,8 @@ RUN pip install --no-cache-dir -e /app/backend \
     JPype1>=1.5.0 \
     PyMuPDF>=1.24.0 \
     onnxruntime>=1.19.0 \
+    rapidocr-onnxruntime>=1.3.0 \
+    tokenizers>=0.20.0 \
     numpy>=1.26.0 \
     pillow>=10.4.0
 
@@ -37,6 +39,7 @@ WORKDIR /app
 ENV PYTHONPATH=/app:/app/backend
 ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 ENV EMBEDDING_ONNX_MODEL_PATH=/opt/models/onnx-multilingual-e5-int8
+ENV PADDLEOCR_ONNX_DIR=/opt/models/paddleocr-onnx
 ENV TIKTOKEN_CACHE_DIR=/app/flux_core/tokenizer_cache
 
 CMD ["celery", "-A", "workers.celery_app", "worker", "--loglevel=info"]

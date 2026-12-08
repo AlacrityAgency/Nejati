@@ -41,20 +41,43 @@ class InMemoryIngestionStore:
             key=lambda x: x.version_number,
         )
 
+    def set_version_state(
+        self,
+        project_code: str,
+        version_id: str,
+        publish_state: str,
+        published_at: datetime | None = None,
+    ) -> None:
+        v = self.versions.get(version_id)
+        if v and v.project_code == project_code:
+            v.publish_state = publish_state
+            if published_at is not None:
+                v.published_at = published_at.isoformat()
 
-_ingestion_store: InMemoryIngestionStore | None = None
+    def set_active_version(self, project_code: str, version_id: str) -> None:
+        self.active_version_by_project[project_code] = version_id
 
 
-def get_ingestion_store() -> InMemoryIngestionStore:
+_ingestion_store: Any = None
+
+
+def get_ingestion_store() -> Any:
     global _ingestion_store
     if _ingestion_store is None:
-        _ingestion_store = InMemoryIngestionStore()
+        from backend.app.core.config import get_settings
+
+        if get_settings().use_postgres_store:
+            from backend.app.ingestion.pg_publisher import PostgresIngestionStore
+
+            _ingestion_store = PostgresIngestionStore()
+        else:
+            _ingestion_store = InMemoryIngestionStore()
     return _ingestion_store
 
 
-def reset_ingestion_store() -> InMemoryIngestionStore:
+def reset_ingestion_store(store: Any = None) -> Any:
     global _ingestion_store
-    _ingestion_store = InMemoryIngestionStore()
+    _ingestion_store = store if store is not None else InMemoryIngestionStore()
     return _ingestion_store
 
 
@@ -82,9 +105,11 @@ def publish_version(
         raise
 
     # Atomic pointer swap ONLY after PBIRS refresh succeeds
+    now = datetime.now(timezone.utc)
     ver.publish_state = "PUBLISHED"
-    ver.published_at = datetime.now(timezone.utc).isoformat()
-    store.active_version_by_project[project_code] = ver.version_id
+    ver.published_at = now.isoformat()
+    store.set_version_state(project_code, ver.version_id, "PUBLISHED", now)
+    store.set_active_version(project_code, ver.version_id)
     if iam_project is not None:
         iam_project.active_version_id = ver.version_id
     return ver
@@ -113,12 +138,13 @@ def rollback_version(
     if not target or target.project_code != project_code:
         raise KeyError("NO_PREVIOUS_HEALTHY_VERSION")
 
-    if current_vid and current_vid in store.versions and current_vid != target.version_id:
-        store.versions[current_vid].publish_state = "ROLLED_BACK"
+    if current_vid and current_vid != target.version_id:
+        store.set_version_state(project_code, current_vid, "ROLLED_BACK")
 
     pbirs.trigger_model_refresh(report_path)
     target.publish_state = "PUBLISHED"
-    store.active_version_by_project[project_code] = target.version_id
+    store.set_version_state(project_code, target.version_id, "PUBLISHED")
+    store.set_active_version(project_code, target.version_id)
     if iam_project is not None:
         iam_project.active_version_id = target.version_id
     return target

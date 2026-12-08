@@ -35,10 +35,16 @@ def get_ingestion_status(
     _ctx: AuthContext = Depends(require_project_context),
     store: InMemoryIngestionStore = Depends(get_ingestion_store),
 ):
+    from workers.tasks_ocr_rag import get_rag_store
+
     versions = store.list_project_versions(code)
+    active_vid = store.active_version_by_project.get(code)
+    target_vid = active_vid or (versions[-1].version_id if versions else None)
+    unreadable_pages = get_rag_store().list_unreadable_pages(code, target_vid) if target_vid else []
     return {
         "project_code": code,
-        "active_version_id": store.active_version_by_project.get(code),
+        "active_version_id": active_vid,
+        "unreadable_pages": unreadable_pages,
         "versions": [
             {
                 "version_id": v.version_id,

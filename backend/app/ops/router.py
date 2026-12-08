@@ -11,15 +11,22 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import re
+import shutil
+import subprocess
+import urllib.request
 import zipfile
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 
+from backend.app.core.config import get_settings
 from backend.app.core.dependencies import AuthContext, require_system_admin
 from backend.app.core.logging_redact import redact_sensitive_text
+from backend.app.core.redis_client import InMemorySessionStore, get_session_store
 from backend.app.iam.audit import record_audit_event
 from backend.app.iam.store import InMemoryIamStore, get_iam_store
 
@@ -46,27 +53,85 @@ def scrub_diagnostic_line(line: str) -> str:
     return s
 
 
+def _ping_http(url: str, timeout: float = 1.5) -> str:
+    try:
+        req = urllib.request.Request(url, method="HEAD")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return "UP" if resp.status < 500 else "DOWN"
+    except Exception:
+        return "DOWN"
+
+
+def _ping_postgres() -> str:
+    settings = get_settings()
+    if not settings.use_postgres_store:
+        return "IN_MEMORY"
+    try:
+        from sqlalchemy import text
+        from backend.app.core.db import get_sync_engine
+
+        with get_sync_engine().connect() as conn:
+            conn.execute(text("SELECT 1"))
+        return "UP"
+    except Exception:
+        return "DOWN"
+
+
+def _ping_redis() -> str:
+    try:
+        store = get_session_store()
+        if isinstance(store, InMemorySessionStore):
+            return "IN_MEMORY"
+        return "UP" if store._client.ping() else "DOWN"
+    except Exception:
+        return "DOWN"
+
+
+def _dir_size_bytes(path: Path) -> int:
+    if not path.exists():
+        return 0
+    total = 0
+    for f in path.rglob("*"):
+        if f.is_file():
+            try:
+                total += f.stat().st_size
+            except OSError:
+                pass
+    return total
+
+
 @router.get("/health")
 def ops_health(
     _admin: AuthContext = Depends(require_system_admin),
     iam_store: InMemoryIamStore = Depends(get_iam_store),
 ):
+    settings = get_settings()
+    mount_root = Path(settings.projects_smb_mount_path)
+    usage_target = mount_root if mount_root.exists() else Path("/tmp")
+    disk = shutil.disk_usage(usage_target)
+
     projects_disk = [
         {
             "project_code": p.project_code,
             "is_active": p.is_active,
             "active_version_id": p.active_version_id,
             "quota_gb": 5.0,
+            "used_bytes": _dir_size_bytes(mount_root / p.project_code),
         }
         for p in iam_store.projects_by_code.values()
     ]
     return {
         "services": {
             "backend": "UP",
-            "postgres": "UP",
-            "redis": "UP",
-            "pbirs": "MOCK_OR_UP",
-            "speckle": "UP",
+            "postgres": _ping_postgres(),
+            "redis": _ping_redis(),
+            "pbirs": "MOCK" if settings.mock_pbi_mode else _ping_http(settings.pbirs_internal_url),
+            "speckle": _ping_http(settings.speckle_internal_url),
+        },
+        "disk": {
+            "total_bytes": disk.total,
+            "used_bytes": disk.used,
+            "free_bytes": disk.free,
         },
         "projects": projects_disk,
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -78,14 +143,51 @@ def trigger_backup(
     admin: AuthContext = Depends(require_system_admin),
     iam_store: InMemoryIamStore = Depends(get_iam_store),
 ):
+    settings = get_settings()
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    backup_rel = f"Backups/{ts}"
+    backup_status = "BACKUP_QUEUED"
+    pg_dump_bin = shutil.which("pg_dump")
+
+    if settings.use_postgres_store and pg_dump_bin:
+        target_dir = Path(settings.projects_smb_mount_path) / backup_rel
+        target_dir.mkdir(parents=True, exist_ok=True)
+        dump_file = target_dir / f"{settings.postgres_db}_{ts}.sql"
+        env = dict(os.environ)
+        if settings.postgres_password:
+            env["PGPASSWORD"] = settings.postgres_password
+        try:
+            subprocess.run(
+                [
+                    pg_dump_bin,
+                    "-h",
+                    settings.postgres_host,
+                    "-p",
+                    str(settings.postgres_port),
+                    "-U",
+                    settings.postgres_user,
+                    "-d",
+                    settings.postgres_db,
+                    "-f",
+                    str(dump_file),
+                ],
+                env=env,
+                check=True,
+                capture_output=True,
+                timeout=30,
+            )
+            backup_status = "BACKUP_COMPLETED"
+        except Exception as exc:
+            append_ops_log(f"pg_dump failed: {exc}")
+            backup_status = "BACKUP_FAILED"
+
     record_audit_event(
         iam_store,
         actor_user_id=admin.user.user_id,
         action_type="BACKUP_TRIGGERED",
-        metadata={"backup_id": ts},
+        metadata={"backup_id": ts, "status": backup_status},
     )
-    return {"status": "BACKUP_QUEUED", "backup_id": ts, "target_dir": f"Backups/{ts}"}
+    return {"status": backup_status, "backup_id": ts, "target_dir": backup_rel}
 
 
 @router.get("/diagnostics-bundle")

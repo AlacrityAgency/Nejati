@@ -215,3 +215,158 @@ class ReadOnlySqlTools:
                     }
                 )
         return chain
+
+
+class PostgresSqlTools:
+    """
+    PostgreSQL-backed parametric SQL tools (A2.3).
+    Executes fn_cashflow_str_summary and Semantic Views under
+    SET LOCAL ROLE bim_readonly_app + app.allowed_domains RLS.
+    """
+
+    def __init__(
+        self,
+        project_schema: str,
+        version_id: str,
+        allowed_domains: list[str],
+        ro_session_cm: Any = None,
+    ) -> None:
+        from backend.app.core.db import get_project_ro_sync_session, validate_project_schema
+
+        self.project_schema = validate_project_schema(project_schema)
+        self.version_id = version_id
+        self.allowed_domains = list(allowed_domains)
+        self._ro_session_cm = ro_session_cm or get_project_ro_sync_session
+
+    def get_cashflow_str_summary(
+        self,
+        euro_rate_ktmn: float | None = None,
+        discipline: str = "STR",
+        start_date: date | None = None,
+        end_date: date | None = None,
+        cat03: str | None = None,
+        cat04: str | None = None,
+    ) -> list[dict[str, Any]]:
+        from sqlalchemy import text
+
+        with self._ro_session_cm(self.project_schema, self.allowed_domains) as s:
+            rows = s.execute(
+                text(
+                    "SELECT week_saturday_miladi, week_saturday_jalali, "
+                    "periodic_cashflow_adj_mrls, cumulative_cashflow_adj_mrls, "
+                    "periodic_cost_dynamic_eur "
+                    "FROM fn_cashflow_str_summary(:vid, :euro, :disc, :sdate, :edate, :cat03, :cat04)"
+                ),
+                {
+                    "vid": self.version_id,
+                    "euro": euro_rate_ktmn,
+                    "disc": discipline,
+                    "sdate": start_date,
+                    "edate": end_date,
+                    "cat03": cat03,
+                    "cat04": cat04,
+                },
+            ).fetchall()
+            return [
+                {
+                    "week_saturday_miladi": r.week_saturday_miladi.isoformat()
+                    if hasattr(r.week_saturday_miladi, "isoformat")
+                    else str(r.week_saturday_miladi),
+                    "week_saturday_jalali": r.week_saturday_jalali,
+                    "periodic_cashflow_adj_mrls": float(r.periodic_cashflow_adj_mrls),
+                    "cumulative_cashflow_adj_mrls": float(r.cumulative_cashflow_adj_mrls),
+                    "periodic_cost_dynamic_eur": float(r.periodic_cost_dynamic_eur),
+                }
+                for r in rows
+            ]
+
+    def get_4d_delayed_activities(
+        self,
+        cutoff_date: date | None = None,
+        cat04: str | None = None,
+        critical_only: bool = False,
+    ) -> list[dict[str, Any]]:
+        from sqlalchemy import text
+
+        with self._ro_session_cm(self.project_schema, self.allowed_domains) as s:
+            rows = s.execute(
+                text(
+                    "SELECT activity_uid, wbs_code, task_name, planned_pct_at_cutoff, "
+                    "actual_pct_at_cutoff, variance_pct, total_float_days, is_critical_verified "
+                    "FROM v_4d_delayed_activities "
+                    "WHERE version_id = :vid "
+                    "AND (:crit = FALSE OR is_critical_verified = TRUE) "
+                    "ORDER BY variance_pct DESC"
+                ),
+                {"vid": self.version_id, "crit": critical_only},
+            ).fetchall()
+            return [
+                {
+                    "activity_uid": r.activity_uid,
+                    "wbs_code": r.wbs_code,
+                    "task_name": r.task_name,
+                    "planned_pct_at_cutoff": float(r.planned_pct_at_cutoff),
+                    "actual_pct_at_cutoff": float(r.actual_pct_at_cutoff),
+                    "variance_pct": float(r.variance_pct),
+                    "total_float_days": r.total_float_days,
+                    "is_critical_verified": bool(r.is_critical_verified),
+                }
+                for r in rows
+            ]
+
+    def get_5d_cost_ledger(
+        self,
+        boq_filter: str | None = None,
+        cat04: str | None = None,
+    ) -> list[dict[str, Any]]:
+        from sqlalchemy import text
+
+        with self._ro_session_cm(self.project_schema, self.allowed_domains) as s:
+            rows = s.execute(
+                text(
+                    "SELECT boq_row_code, wbs_code, cat04_work_package, item_description_fa, "
+                    "unit_name, qty_1_model_bim, qty_2_contractual, qty_3_site_recorded, "
+                    "qty_4_consultant_appr, qty_5_paid_settled, unit_rate_rls, "
+                    "approved_amount_mrls, paid_amount_mrls, unpaid_approved_mrls, payment_status_fa "
+                    "FROM v_5d_cost_summary "
+                    "WHERE version_id = :vid "
+                    "AND (:cat04 IS NULL OR cat04_work_package = :cat04) "
+                    "AND (:boq IS NULL OR boq_row_code ILIKE :boq_like OR item_description_fa ILIKE :boq_like)"
+                ),
+                {
+                    "vid": self.version_id,
+                    "cat04": cat04,
+                    "boq": boq_filter,
+                    "boq_like": f"%{boq_filter}%" if boq_filter else None,
+                },
+            ).fetchall()
+            return [dict(r._mapping) for r in rows]
+
+    def get_procurement_acceptance_chain(self) -> list[dict[str, Any]]:
+        from sqlalchemy import text
+
+        with self._ro_session_cm(self.project_schema, self.allowed_domains) as s:
+            rows = s.execute(
+                text(
+                    "SELECT procurement_item_id, item_title_fa, activity_uid, linked_task_name, "
+                    "activity_link_verified, evidence_file_name, missing_pr_fields "
+                    "FROM v_procurement_overdue_chain WHERE version_id = :vid"
+                ),
+                {"vid": self.version_id},
+            ).fetchall()
+            return [
+                {
+                    "procurement_item_id": r.procurement_item_id,
+                    "item_title_fa": r.item_title_fa,
+                    "activity_uid": r.activity_uid,
+                    "task_name": r.linked_task_name,
+                    "boq_items": [],
+                    "evidence": [{"file_name": r.evidence_file_name}] if r.evidence_file_name else [],
+                    "is_chain_verified": bool(r.activity_link_verified and r.evidence_file_name),
+                    "unverified_reason": None
+                    if (r.activity_link_verified and r.evidence_file_name)
+                    else "تأیید نشده",
+                    "missing_pr_fields": list(r.missing_pr_fields or []),
+                }
+                for r in rows
+            ]

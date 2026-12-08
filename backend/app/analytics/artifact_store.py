@@ -70,17 +70,24 @@ class ArtifactStore:
         return p
 
 
-_artifact_store: ArtifactStore | None = None
+_artifact_store: Any = None
 
 
-def get_artifact_store() -> ArtifactStore:
+def get_artifact_store() -> Any:
     global _artifact_store
     if _artifact_store is None:
-        _artifact_store = ArtifactStore()
+        from backend.app.core.config import get_settings
+
+        if get_settings().use_postgres_store:
+            from backend.app.analytics.pg_artifact_store import PostgresArtifactStore
+
+            _artifact_store = PostgresArtifactStore()
+        else:
+            _artifact_store = ArtifactStore()
     return _artifact_store
 
 
-def reset_artifact_store() -> ArtifactStore:
+def reset_artifact_store(store: Any = None) -> Any:
     global _artifact_store
-    _artifact_store = ArtifactStore()
+    _artifact_store = store if store is not None else ArtifactStore()
     return _artifact_store

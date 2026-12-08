@@ -79,8 +79,8 @@ def change_password(
     if body.current_password == body.new_password:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="NEW_PASSWORD_MUST_DIFFER")
 
-    ctx.user.password_argon2_hash = hash_password(body.new_password)
-    ctx.user.must_change_password = False
+    new_hash = hash_password(body.new_password)
+    iam_store.update_user_password(ctx.user.user_id, new_hash, must_change_password=False)
 
     updated_sess = dict(ctx.session_data)
     updated_sess["must_change_password"] = False

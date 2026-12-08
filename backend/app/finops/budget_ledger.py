@@ -204,17 +204,24 @@ class BudgetLedgerStore:
             return rec
 
 
-_ledger_store: BudgetLedgerStore | None = None
+_ledger_store: Any = None
 
 
-def get_budget_ledger() -> BudgetLedgerStore:
+def get_budget_ledger() -> Any:
     global _ledger_store
     if _ledger_store is None:
-        _ledger_store = BudgetLedgerStore()
+        from backend.app.core.config import get_settings
+
+        if get_settings().use_postgres_store:
+            from backend.app.finops.pg_ledger import PostgresBudgetLedger
+
+            _ledger_store = PostgresBudgetLedger()
+        else:
+            _ledger_store = BudgetLedgerStore()
     return _ledger_store
 
 
-def reset_budget_ledger() -> BudgetLedgerStore:
+def reset_budget_ledger(store: Any = None) -> Any:
     global _ledger_store
-    _ledger_store = BudgetLedgerStore()
+    _ledger_store = store if store is not None else BudgetLedgerStore()
     return _ledger_store

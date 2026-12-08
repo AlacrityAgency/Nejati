@@ -112,8 +112,7 @@ def reset_password(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="USER_NOT_FOUND")
 
     temp_pw = generate_temp_password()
-    user.password_argon2_hash = hash_password(temp_pw)
-    user.must_change_password = True
+    iam_store.update_user_password(user_id, hash_password(temp_pw), must_change_password=True)
     revoked_count = _revoke_user_now(iam_store, user_id)
 
     record_audit_event(
@@ -182,7 +181,7 @@ def disable_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="USER_NOT_FOUND")
 
-    user.is_active = False
+    iam_store.disable_user(user_id)
     revoked_count = _revoke_user_now(iam_store, user_id)
     record_audit_event(
         iam_store,

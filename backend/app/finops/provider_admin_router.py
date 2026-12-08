@@ -4,6 +4,7 @@ Add/update/activate Iranian LLM providers without code changes or exposing store
 """
 from __future__ import annotations
 
+from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 
@@ -40,19 +41,24 @@ class ProviderStore:
         return None
 
 
-_provider_store: ProviderStore | None = None
+_provider_store: Any = None
 
 
-def get_provider_store() -> ProviderStore:
+def get_provider_store() -> Any:
     global _provider_store
     if _provider_store is None:
-        _provider_store = ProviderStore()
+        if get_settings().use_postgres_store:
+            from backend.app.finops.pg_ledger import PostgresProviderStore
+
+            _provider_store = PostgresProviderStore()
+        else:
+            _provider_store = ProviderStore()
     return _provider_store
 
 
-def reset_provider_store() -> ProviderStore:
+def reset_provider_store(store: Any = None) -> Any:
     global _provider_store
-    _provider_store = ProviderStore()
+    _provider_store = store if store is not None else ProviderStore()
     return _provider_store
 
 

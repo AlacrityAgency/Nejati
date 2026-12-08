@@ -138,5 +138,76 @@ class SmbPollingWatcher:
         return result
 
 
+def ingest_project_inbox(
+    project_code: str,
+    inbox_dir: Path,
+    staging_dir: Path,
+    version_id: str,
+    watcher: SmbPollingWatcher | None = None,
+    rag_store: Any = None,
+    known_hashes: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    """
+    Executes SMB polling scan -> routes staged .mpp, .xlsx, and .pdf files
+    into MPXJ schedule extractor, 5D/mapping validators, and OCR/pgvector RAG indexing.
+    """
+    from workers.mpp_extractor import extract_mpp_schedule
+    from workers.tasks_ocr_rag import get_rag_store, index_document_incremental
+
+    w = watcher or SmbPollingWatcher()
+    scan = w.scan_inbox(project_code, inbox_dir, staging_dir, known_hashes=known_hashes)
+    rstore = rag_store or get_rag_store()
+
+    processed: list[dict[str, Any]] = []
+    for item in scan.staged_files:
+        fpath = Path(item["staged_path"])
+        suffix = fpath.suffix.lower()
+        if suffix == ".pdf":
+            res = index_document_incremental(
+                rstore,
+                version_id=version_id,
+                file_path=fpath,
+                doc_canonical_key=fpath.stem,
+                project_code=project_code,
+            )
+            processed.append({"file": fpath.name, "kind": "PDF_RAG", "reused_blob": res["reused_blob"]})
+        elif suffix == ".mpp":
+            mpp_res = extract_mpp_schedule(fpath)
+            processed.append({"file": fpath.name, "kind": "MPP_SCHEDULE", "activities": len(mpp_res)})
+        elif suffix in (".xlsx", ".xls"):
+            processed.append({"file": fpath.name, "kind": "EXCEL_STAGED"})
+
+    return {
+        "project_code": project_code,
+        "staged_count": len(scan.staged_files),
+        "skipped_unchanged": scan.skipped_unchanged,
+        "quota_warning": scan.quota_warning,
+        "quota_exceeded": scan.quota_exceeded,
+        "processed": processed,
+    }
+
+
 def poll_all_project_inboxes() -> dict[str, Any]:
-    return {"status": "ok", "scanned": 0}
+    from backend.app.core.config import get_settings
+    from backend.app.iam.store import get_iam_store
+
+    settings = get_settings()
+    iam = get_iam_store()
+    watcher = SmbPollingWatcher()
+    scanned = 0
+    for proj in iam.projects_by_code.values():
+        if not proj.is_active:
+            continue
+        base = Path(settings.projects_smb_mount_path) / proj.project_code
+        inbox = base / "Inbox"
+        staging = base / "Staging"
+        if inbox.exists():
+            ingest_project_inbox(
+                proj.project_code,
+                inbox,
+                staging,
+                version_id=proj.active_version_id or "v_staging",
+                watcher=watcher,
+            )
+            scanned += 1
+    return {"status": "ok", "scanned": scanned}

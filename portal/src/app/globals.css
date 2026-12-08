@@ -12,16 +12,154 @@
 
 @font-face {
   font-family: "Vazirmatn";
+  src: local("Vazirmatn Medium"), url("/fonts/Vazirmatn-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vazirmatn";
+  src: local("Vazirmatn SemiBold"), url("/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Vazirmatn";
   src: local("Vazirmatn Bold"), url("/fonts/Vazirmatn-Bold.woff2") format("woff2");
   font-weight: 700;
   font-style: normal;
   font-display: swap;
 }
 
+:root {
+  color-scheme: light dark;
+  --bg-canvas: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #f8fafc;
+  --bg-elevated: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --brand-primary: #1d4ed8;
+  --brand-primary-hover: #1e40af;
+  --brand-primary-subtle: #eff6ff;
+  --brand-on-primary: #ffffff;
+  --accent-teal: #0d9488;
+  --accent-teal-bg: #f0fdfa;
+  --status-success: #059669;
+  --status-success-bg: #ecfdf5;
+  --status-warning: #d97706;
+  --status-warning-bg: #fffbeb;
+  --status-danger: #dc2626;
+  --status-danger-bg: #fef2f2;
+  --status-info: #0284c7;
+  --status-info-bg: #f0f9ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-canvas: #0b1120;
+    --bg-surface: #0f172a;
+    --bg-surface-subtle: #1e293b;
+    --bg-elevated: #1e293b;
+    --text-primary: #f8fafc;
+    --text-secondary: #94a3b8;
+    --text-muted: #64748b;
+    --border-default: #334155;
+    --border-strong: #475569;
+    --brand-primary: #3b82f6;
+    --brand-primary-hover: #2563eb;
+    --brand-primary-subtle: #1e293b;
+    --brand-on-primary: #ffffff;
+    --accent-teal: #2dd4bf;
+    --accent-teal-bg: #042f2e;
+    --status-success: #34d399;
+    --status-success-bg: #022c22;
+    --status-warning: #fbbf24;
+    --status-warning-bg: #451a03;
+    --status-danger: #f87171;
+    --status-danger-bg: #450a0a;
+    --status-info: #38bdf8;
+    --status-info-bg: #082f49;
+  }
+}
+
+:root[data-theme="light"],
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+  --bg-canvas: #f1f5f9;
+  --bg-surface: #ffffff;
+  --bg-surface-subtle: #f8fafc;
+  --bg-elevated: #ffffff;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --brand-primary: #1d4ed8;
+  --brand-primary-hover: #1e40af;
+  --brand-primary-subtle: #eff6ff;
+  --brand-on-primary: #ffffff;
+  --accent-teal: #0d9488;
+  --accent-teal-bg: #f0fdfa;
+  --status-success: #059669;
+  --status-success-bg: #ecfdf5;
+  --status-warning: #d97706;
+  --status-warning-bg: #fffbeb;
+  --status-danger: #dc2626;
+  --status-danger-bg: #fef2f2;
+  --status-info: #0284c7;
+  --status-info-bg: #f0f9ff;
+}
+
+:root[data-theme="dark"],
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+  --bg-canvas: #0b1120;
+  --bg-surface: #0f172a;
+  --bg-surface-subtle: #1e293b;
+  --bg-elevated: #1e293b;
+  --text-primary: #f8fafc;
+  --text-secondary: #94a3b8;
+  --text-muted: #64748b;
+  --border-default: #334155;
+  --border-strong: #475569;
+  --brand-primary: #3b82f6;
+  --brand-primary-hover: #2563eb;
+  --brand-primary-subtle: #1e293b;
+  --brand-on-primary: #ffffff;
+  --accent-teal: #2dd4bf;
+  --accent-teal-bg: #042f2e;
+  --status-success: #34d399;
+  --status-success-bg: #022c22;
+  --status-warning: #fbbf24;
+  --status-warning-bg: #451a03;
+  --status-danger: #f87171;
+  --status-danger-bg: #450a0a;
+  --status-info: #38bdf8;
+  --status-info-bg: #082f49;
+}
+
 html,
 body {
   direction: rtl;
   font-family: "Vazirmatn", Tahoma, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgb(2 6 23 / 0.6);
+  backdrop-filter: blur(4px);
 }

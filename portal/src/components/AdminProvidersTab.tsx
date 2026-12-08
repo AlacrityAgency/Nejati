@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
+import { CheckCircleIcon, CpuIcon } from "./Icons";
 
 interface ProviderItem {
   provider_code: string;
@@ -57,63 +58,76 @@ export function AdminProvidersTab() {
   }
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleSave} className="grid grid-cols-1 gap-3 rounded-xl border bg-white p-4 md:grid-cols-2">
+    <div className="space-y-5">
+      <form
+        onSubmit={handleSave}
+        className="grid grid-cols-1 gap-3.5 rounded-2xl border border-line bg-surface p-5 shadow-sm md:grid-cols-2"
+      >
         <input
-          placeholder="کد ارائه‌دهنده (مثلاً iran_llm)"
+          placeholder="کد سرویس"
           value={code}
           onChange={(e) => setCode(e.target.value)}
           required
-          className="rounded-lg border px-3 py-2 text-sm"
+          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
         />
         <input
-          placeholder="نام فارسی"
+          placeholder="نام نمایشی"
           value={nameFa}
           onChange={(e) => setNameFa(e.target.value)}
           required
-          className="rounded-lg border px-3 py-2 text-sm"
+          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
         />
         <input
-          placeholder="Base URL (https://.../v1)"
+          placeholder="https://api.example.ir/v1"
           value={baseUrl}
           onChange={(e) => setBaseUrl(e.target.value)}
           required
           dir="ltr"
-          className="rounded-lg border px-3 py-2 text-sm text-left"
+          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
         />
         <input
           type="password"
-          placeholder="کلید API جدید (هرگز بازخوانی نمی‌شود)"
+          placeholder="کلید API"
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           required
           dir="ltr"
-          className="rounded-lg border px-3 py-2 text-sm text-left"
+          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
         />
-        <button type="submit" className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white md:col-span-2">
-          ذخیره رمزنگاری‌شده و فعال‌سازی
+        <button
+          type="submit"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-brand-on transition-colors hover:bg-brand-hover md:col-span-2"
+        >
+          <CpuIcon className="h-4 w-4" />
+          <span>ذخیره و فعال‌سازی</span>
         </button>
       </form>
 
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         {providers.map((p) => (
-          <div key={p.provider_code} className="flex items-center justify-between rounded-xl border bg-white p-4">
+          <div
+            key={p.provider_code}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm"
+          >
             <div>
-              <div className="font-bold text-slate-900">
+              <div className="text-sm font-bold text-ink">
                 {p.display_name_fa} ({p.provider_code})
               </div>
-              <div className="text-xs text-slate-500" dir="ltr">
-                {p.base_url} | Fast: {p.fast_model_name} | Primary: {p.primary_model_name}
+              <div className="mt-1 font-mono text-xs text-ink-secondary" dir="ltr">
+                {p.base_url} · {p.fast_model_name} / {p.primary_model_name}
               </div>
             </div>
             <button
               type="button"
               onClick={() => handleActivate(p.provider_code)}
-              className={`rounded-lg px-3 py-1.5 text-xs font-medium ${
-                p.is_active ? "bg-emerald-600 text-white" : "border bg-slate-50 text-slate-700"
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                p.is_active
+                  ? "bg-ok-bg text-ok"
+                  : "border border-line-strong bg-subtle text-ink hover:bg-elevated"
               }`}
             >
-              {p.is_active ? "فعال جاری" : "فعال‌سازی"}
+              {p.is_active && <CheckCircleIcon className="h-3.5 w-3.5" />}
+              <span>{p.is_active ? "فعال" : "فعال‌سازی"}</span>
             </button>
           </div>
         ))}

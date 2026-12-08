@@ -109,21 +109,37 @@ class InMemoryIamStore:
         user.session_epoch += 1
         return user.session_epoch
 
+    def update_user_password(self, user_id: str, password_hash: str, must_change_password: bool) -> None:
+        user = self.users_by_id[user_id]
+        user.password_argon2_hash = password_hash
+        user.must_change_password = must_change_password
+
+    def disable_user(self, user_id: str) -> None:
+        user = self.users_by_id[user_id]
+        user.is_active = False
+
     def append_audit_log(self, entry: dict[str, Any]) -> None:
         self.audit_logs.append(entry)
 
 
-_default_iam_store: InMemoryIamStore | None = None
+_default_iam_store: Any = None
 
 
-def get_iam_store() -> InMemoryIamStore:
+def get_iam_store() -> Any:
     global _default_iam_store
     if _default_iam_store is None:
-        _default_iam_store = InMemoryIamStore()
+        from backend.app.core.config import get_settings
+
+        if get_settings().use_postgres_store:
+            from backend.app.iam.pg_store import PostgresIamStore
+
+            _default_iam_store = PostgresIamStore()
+        else:
+            _default_iam_store = InMemoryIamStore()
     return _default_iam_store
 
 
-def reset_iam_store(store: InMemoryIamStore | None = None) -> InMemoryIamStore:
+def reset_iam_store(store: Any = None) -> Any:
     global _default_iam_store
     _default_iam_store = store if store is not None else InMemoryIamStore()
     return _default_iam_store

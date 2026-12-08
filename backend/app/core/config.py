@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     app_env: str = os.getenv("APP_ENV", "development")
     mock_pbi_mode: bool = os.getenv("MOCK_PBI_MODE", "true").lower() == "true"
+    use_postgres_store: bool = False
     portal_domain: str = os.getenv("PORTAL_DOMAIN", "localhost")
 
     postgres_host: str = os.getenv("POSTGRES_HOST", "127.0.0.1")

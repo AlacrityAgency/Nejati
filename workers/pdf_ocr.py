@@ -12,7 +12,7 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Any, Callable
 
 ALNUM_FA_EN_RE = re.compile(r"[A-Za-z0-9\u0600-\u06FF]")
 
@@ -38,16 +38,54 @@ def count_valid_alnum(text: str) -> int:
     return len(ALNUM_FA_EN_RE.findall(text or ""))
 
 
+_rapid_ocr_cache: dict[str, Any] = {}
+
+
 def default_onnx_ocr_runner(image_bytes: bytes, page_number: int) -> tuple[str, float]:
     """
-    Offline PaddleOCR ONNX CPU runner.
-    In production container, loads local ONNX models from PADDLEOCR_ONNX_DIR (no internet download).
+    Offline PaddleOCR ONNX CPU runner (A3.1).
+    Loads local ONNX models from PADDLEOCR_ONNX_DIR (no internet download).
     """
-    model_dir = os.getenv("PADDLEOCR_ONNX_DIR", "/opt/models/paddleocr-onnx")
-    if not Path(model_dir).exists():
+    model_dir = Path(os.getenv("PADDLEOCR_ONNX_DIR", "/opt/models/paddleocr-onnx"))
+    if not model_dir.exists() or not image_bytes:
         return "", 0.0
-    # Production ONNXRuntime inference hook
-    return "", 0.0
+
+    try:
+        from rapidocr_onnxruntime import RapidOCR  # type: ignore
+
+        key = str(model_dir)
+        engine = _rapid_ocr_cache.get(key)
+        if engine is None:
+            kwargs: dict[str, Any] = {}
+            det = model_dir / "det.onnx"
+            rec = model_dir / "rec.onnx"
+            cls = model_dir / "cls.onnx"
+            keys = model_dir / "ppocr_keys_v1.txt"
+            if det.exists():
+                kwargs["det_model_path"] = str(det)
+            if rec.exists():
+                kwargs["rec_model_path"] = str(rec)
+            if cls.exists():
+                kwargs["cls_model_path"] = str(cls)
+            if keys.exists():
+                kwargs["rec_keys_path"] = str(keys)
+            engine = RapidOCR(**kwargs)
+            _rapid_ocr_cache[key] = engine
+
+        result, _ = engine(image_bytes)
+        if not result:
+            return "", 0.0
+        texts: list[str] = []
+        confs: list[float] = []
+        for item in result:
+            if len(item) >= 3:
+                texts.append(str(item[1]))
+                confs.append(float(item[2]))
+        if not confs:
+            return "", 0.0
+        return "\n".join(texts), round(sum(confs) / len(confs), 4)
+    except Exception:
+        return "", 0.0
 
 
 def extract_pdf_dual_layer(

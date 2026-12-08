@@ -12,6 +12,7 @@ from backend.app.finops.router import router as finops_router
 from backend.app.iam.admin_router import router as admin_iam_router
 from backend.app.iam.auth_router import router as auth_router
 from backend.app.ingestion.router import router as ingestion_router
+from backend.app.llm.chat_router import router as chat_router
 from backend.app.llm.draft_service import router as drafts_router
 from backend.app.ops.router import router as ops_router
 from backend.app.projects.workspace_switch import router as workspace_router
@@ -28,6 +29,7 @@ app.include_router(admin_iam_router)
 app.include_router(workspace_router)
 app.include_router(ingestion_router)
 app.include_router(analytics_router)
+app.include_router(chat_router)
 app.include_router(drafts_router)
 app.include_router(provider_admin_router)
 app.include_router(finops_router)

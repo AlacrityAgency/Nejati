@@ -3,7 +3,18 @@
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "@/lib/api-client";
+import { formatPersianNumber } from "@/lib/rtl-helpers";
+import {
+  AlertTriangleIcon,
+  ArrowRightIcon,
+  CheckCircleIcon,
+  LockIcon,
+  RotateCcwIcon,
+  ServerIcon,
+} from "@/components/Icons";
 import { IngestionErrorRow, IngestionErrorsTable } from "@/components/IngestionErrorsTable";
+import { LogoutButton } from "@/components/LogoutButton";
+import { ThemeToggle } from "@/components/ThemeToggle";
 
 interface VersionItem {
   version_id: string;
@@ -29,18 +40,24 @@ export default function OperatorConsolePage({
   const [versions, setVersions] = useState<VersionItem[]>([]);
   const [activeVersionId, setActiveVersionId] = useState<string | null>(null);
   const [jobs, setJobs] = useState<JobItem[]>([]);
-  const [unreadableOcrPages] = useState<Array<{ file_name: string; pages: number[] }>>([]);
+  const [unreadableOcrPages, setUnreadableOcrPages] = useState<
+    Array<{ file_name: string; pages: number[] }>
+  >([]);
   const [msg, setMsg] = useState<string | null>(null);
 
   async function refresh() {
     try {
-      const st = await apiFetch<{ active_version_id: string | null; versions: VersionItem[] }>(
-        `/api/v1/projects/${projectCode}/ingestion/status`
-      );
+      const st = await apiFetch<{
+        active_version_id: string | null;
+        versions: VersionItem[];
+        unreadable_pages?: Array<{ file_name: string; pages: number[] }>;
+      }>(`/api/v1/projects/${projectCode}/ingestion/status`);
       setActiveVersionId(st.active_version_id);
       setVersions(st.versions || []);
+      setUnreadableOcrPages(st.unreadable_pages || []);
     } catch {
       setVersions([]);
+      setUnreadableOcrPages([]);
     }
     try {
       const jb = await apiFetch<{ jobs: JobItem[] }>(`/api/v1/projects/${projectCode}/jobs`);
@@ -57,119 +74,163 @@ export default function OperatorConsolePage({
 
   const latest = versions[versions.length - 1];
   const hasErrors = Boolean(latest && latest.validation_errors_json.length > 0);
+  const publishDisabled = !latest || hasErrors;
 
   async function handlePublish() {
     if (!latest) return;
-    setMsg("در حال انتشار و رفرش PBIRS...");
+    setMsg("در حال انتشار و هم‌ترازی گزارش...");
     try {
       await apiFetch(`/api/v1/projects/${projectCode}/versions/${latest.version_id}/publish`, {
         method: "POST",
       });
-      setMsg("نسخه جدید با موفقیت منتشر شد.");
+      setMsg("نسخه جدید منتشر شد.");
       await refresh();
     } catch {
-      setMsg("انتشار با خطا مواجه شد؛ نسخه سالم قبلی دست‌نخورده باقی ماند.");
+      setMsg("انتشار با خطا مواجه شد؛ نسخه سالم قبلی حفظ شد.");
     }
   }
 
   async function handleRollback() {
-    setMsg("در حال بازگشت به آخرین نسخه سالم...");
+    setMsg("در حال بازگشت به نسخه سالم...");
     try {
       await apiFetch(`/api/v1/projects/${projectCode}/versions/latest-healthy/rollback`, {
         method: "POST",
       });
-      setMsg("بازگشت به آخرین نسخه سالم (Rollback) انجام شد.");
+      setMsg("بازگشت به آخرین نسخه سالم انجام شد.");
       await refresh();
     } catch {
-      setMsg("نسخه سالم قبلی برای بازگشت یافت نشد.");
+      setMsg("نسخه سالم قبلی یافت نشد.");
     }
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <div className="flex items-center justify-between border-b pb-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">
-            کنسول اپراتور پروژه ({projectCode})
-          </h1>
-          <p className="text-sm text-slate-500">
-            نسخه فعال جاری: <span className="font-mono">{activeVersionId || "—"}</span>
-          </p>
+    <div className="min-h-screen bg-canvas">
+      <header className="border-b border-line bg-surface">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-subtle text-brand">
+              <ServerIcon className="h-4 w-4" />
+            </span>
+            <h1 className="text-sm font-bold text-ink sm:text-base">کنسول اپراتور</h1>
+            <span
+              dir="ltr"
+              className="rounded-md border border-line bg-subtle px-2 py-0.5 font-mono text-xs text-ink-secondary"
+            >
+              {projectCode}
+            </span>
+            <span className="hidden text-xs text-ink-secondary sm:inline">
+              نسخه فعال: <span className="font-mono text-ink">{activeVersionId || "—"}</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <ThemeToggle />
+            <Link
+              href={`/workspace/${projectCode}`}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-subtle px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:bg-elevated"
+            >
+              <ArrowRightIcon className="h-3.5 w-3.5" />
+              <span>فضای کاری</span>
+            </Link>
+            <LogoutButton />
+            <button
+              type="button"
+              onClick={async () => {
+                await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
+                window.location.href = "/login";
+              }}
+              className="rounded-lg border border-err/30 bg-err-bg px-3 py-1.5 text-xs font-semibold text-err transition-colors hover:opacity-90"
+            >
+              خروج
+            </button>
+          </div>
         </div>
-        <Link
-          href={`/workspace/${projectCode}`}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium hover:bg-slate-50"
-        >
-          بازگشت به فضای کاری
-        </Link>
-      </div>
+      </header>
 
-      {msg && <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-900">{msg}</div>}
-
-      {/* Background Jobs ETA */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="mb-3 text-base font-bold">صف پردازش پس‌زمینه (ETA زنده)</h2>
-        {jobs.length === 0 ? (
-          <p className="text-sm text-slate-500">در حال حاضر کار فعالی در صف نیست.</p>
-        ) : (
-          <div className="space-y-2">
-            {jobs.map((j) => (
-              <div key={j.job_id} className="rounded-lg border p-3 text-sm">
-                <div className="flex justify-between font-medium">
-                  <span>{j.current_stage}</span>
-                  <span>
-                    {j.pct}% {j.estimated_remaining_sec !== null ? `(حدود ${j.estimated_remaining_sec} ثانیه)` : ""}
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full rounded bg-slate-200">
-                  <div className="h-2 rounded bg-blue-600" style={{ width: `${j.pct}%` }} />
-                </div>
-              </div>
-            ))}
+      <main className="mx-auto max-w-6xl space-y-5 p-4 sm:p-6">
+        {msg && (
+          <div className="rounded-xl border border-info/30 bg-info-bg p-3 text-xs font-medium text-info">
+            {msg}
           </div>
         )}
-      </section>
 
-      {/* Validation Errors */}
-      <section className="space-y-2">
-        <h2 className="text-base font-bold">خطاهای اعتبارسنجی نقطه‌ای فایل‌ها</h2>
-        <IngestionErrorsTable errors={latest?.validation_errors_json || []} />
-      </section>
+        {/* صف پردازش */}
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <h2 className="mb-3 text-sm font-bold text-ink">صف پردازش فایل‌ها</h2>
+          {jobs.length === 0 ? (
+            <p className="text-xs text-ink-secondary">در حال حاضر پردازش فعالی در صف نیست.</p>
+          ) : (
+            <div className="space-y-3">
+              {jobs.map((j) => (
+                <div key={j.job_id} className="rounded-xl border border-line bg-subtle p-3.5 text-xs">
+                  <div className="flex items-center justify-between font-medium text-ink">
+                    <span>{j.current_stage}</span>
+                    <span className="tabular-nums text-brand">
+                      {formatPersianNumber(j.pct)}٪
+                      {j.estimated_remaining_sec !== null
+                        ? ` · ${formatPersianNumber(j.estimated_remaining_sec)} ثانیه`
+                        : ""}
+                    </span>
+                  </div>
+                  <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-line">
+                    <div
+                      className="h-2 rounded-full bg-brand transition-all"
+                      style={{ width: `${j.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
 
-      {/* OCR Unreadable Pages */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4">
-        <h2 className="mb-2 text-base font-bold">صفحات ناخوانای OCR</h2>
-        {unreadableOcrPages.length === 0 ? (
-          <p className="text-sm text-slate-500">صفحه ناخوانایی گزارش نشده است.</p>
-        ) : (
-          <ul className="list-disc pr-5 text-sm text-amber-800">
-            {unreadableOcrPages.map((u, idx) => (
-              <li key={idx}>
-                {u.file_name}: صفحات {u.pages.join("، ")}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+        {/* خطاهای اعتبارسنجی */}
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <h2 className="mb-3 text-sm font-bold text-ink">خطاهای اعتبارسنجی</h2>
+          <IngestionErrorsTable errors={latest?.validation_errors_json || []} />
+        </section>
 
-      {/* Publish & Rollback Actions */}
-      <div className="flex gap-4">
-        <button
-          type="button"
-          onClick={handlePublish}
-          disabled={!latest || hasErrors}
-          className="rounded-lg bg-emerald-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          انتشار نسخه جدید
-        </button>
-        <button
-          type="button"
-          onClick={handleRollback}
-          className="rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-medium text-white hover:bg-amber-700"
-        >
-          بازگشت به آخرین نسخه سالم (Rollback)
-        </button>
-      </div>
-    </main>
+        {/* صفحات ناخوانا */}
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <div className="mb-2 flex items-center gap-2">
+            <AlertTriangleIcon className="h-4 w-4 text-warn" />
+            <h2 className="text-sm font-bold text-ink">صفحات ناخوانا</h2>
+          </div>
+          {unreadableOcrPages.length === 0 ? (
+            <p className="text-xs text-ink-secondary">صفحه ناخوانایی گزارش نشده است.</p>
+          ) : (
+            <ul className="list-disc space-y-1 ps-5 text-xs text-warn">
+              {unreadableOcrPages.map((u, idx) => (
+                <li key={idx}>
+                  {u.file_name}: صفحات {u.pages.map((p) => formatPersianNumber(p)).join("، ")}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* دکمه‌های انتشار و بازگشت */}
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={handlePublish}
+            disabled={publishDisabled}
+            className="inline-flex items-center gap-2 rounded-xl bg-ok px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:bg-subtle disabled:text-ink-muted disabled:border disabled:border-line"
+          >
+            {publishDisabled ? <LockIcon className="h-4 w-4" /> : <CheckCircleIcon className="h-4 w-4" />}
+            <span>انتشار نسخه</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleRollback}
+            className="inline-flex items-center gap-2 rounded-xl border border-warn/40 bg-warn-bg px-5 py-2.5 text-xs font-semibold text-warn transition-colors hover:opacity-90"
+          >
+            <RotateCcwIcon className="h-4 w-4" />
+            <span>بازگشت نسخه</span>
+          </button>
+        </div>
+      </main>
+    </div>
   );
 }

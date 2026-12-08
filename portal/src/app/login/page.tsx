@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { CubeIcon, ShieldIcon, SparklesIcon, LockIcon } from "@/components/Icons";
+import { ThemeToggle } from "@/components/ThemeToggle";
 import { apiFetch } from "@/lib/api-client";
 
 interface LoginResponse {
@@ -43,50 +45,116 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-100 p-4">
-      <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <h1 className="mb-2 text-2xl font-bold text-slate-900">ورود به پورتال BIM</h1>
-        <p className="mb-6 text-sm text-slate-500">
-          برای دسترسی به داشبورد پروژه و دستیار هوشمند وارد شوید.
-        </p>
+    <main className="relative flex min-h-screen items-center justify-center bg-canvas p-4 sm:p-8">
+      <div className="absolute end-4 top-4 sm:end-6 sm:top-6">
+        <ThemeToggle />
+      </div>
 
-        {error && (
-          <div className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-            {error}
+      <div className="grid w-full max-w-4xl grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
+        {/* معرفی کوتاه تجاری */}
+        <section className="space-y-5 lg:col-span-6">
+          <div className="inline-flex items-center gap-2 rounded-lg bg-brand-subtle px-3 py-1.5 text-xs font-semibold text-brand">
+            <CubeIcon className="h-4 w-4" />
+            <span>پورتال مهندسی ۴D و ۵D</span>
           </div>
-        )}
+          <h1 className="text-2xl font-bold text-ink sm:text-3xl">
+            پورتال هوشمند BIM و اسناد پروژه
+          </h1>
+          <p className="text-sm leading-relaxed text-ink-secondary">
+            تحلیل زمان‌بندی، هزینه، تدارکات و اسناد پروژه‌ها در محیط ایزوله و امن
+          </p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">نام کاربری</label>
-            <input
-              type="text"
-              required
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-left"
-              dir="ltr"
-            />
+          <div className="space-y-3 pt-2">
+            <div className="flex items-start gap-3 rounded-xl border border-line bg-surface p-3.5">
+              <CubeIcon className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
+              <div>
+                <div className="text-sm font-semibold text-ink">گزارش‌های تعاملی پروژه</div>
+                <div className="text-xs text-ink-secondary">مشاهده مستقیم مدل‌ها و شاخص‌های مالی</div>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-xl border border-line bg-surface p-3.5">
+              <SparklesIcon className="mt-0.5 h-5 w-5 shrink-0 text-teal" />
+              <div>
+                <div className="text-sm font-semibold text-ink">دستیار هوشمند اسناد</div>
+                <div className="text-xs text-ink-secondary">پاسخ مستند همراه با نمودار و جدول</div>
+              </div>
+            </div>
+            <div className="flex items-start gap-3 rounded-xl border border-line bg-surface p-3.5">
+              <ShieldIcon className="mt-0.5 h-5 w-5 shrink-0 text-ok" />
+              <div>
+                <div className="text-sm font-semibold text-ink">قرنطینه داده‌های پروژه</div>
+                <div className="text-xs text-ink-secondary">تفکیک کامل دسترسی‌ها و نسخه‌ها</div>
+              </div>
+            </div>
           </div>
-          <div>
-            <label className="mb-1 block text-sm font-medium text-slate-700">رمز عبور</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-left"
-              dir="ltr"
-            />
+        </section>
+
+        {/* فرم ورود */}
+        <section className="rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8 lg:col-span-6">
+          <div className="mb-6 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-ink">ورود به سامانه</h2>
+              <p className="mt-1 text-xs text-ink-secondary">اطلاعات حساب کاربری خود را وارد کنید</p>
+            </div>
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-subtle text-brand">
+              <LockIcon className="h-5 w-5" />
+            </span>
           </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {loading ? "در حال بررسی..." : "ورود"}
-          </button>
-        </form>
+
+          {error && (
+            <div
+              role="alert"
+              className="mb-4 rounded-xl border border-err/30 bg-err-bg p-3 text-xs font-medium text-err"
+            >
+              {error}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label htmlFor="login-username" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                نام کاربری
+              </label>
+              <input
+                id="login-username"
+                type="text"
+                required
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                dir="ltr"
+                className="w-full rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink outline-none transition-colors focus:border-brand"
+              />
+            </div>
+            <div>
+              <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-ink-secondary">
+                رمز عبور
+              </label>
+              <input
+                id="login-password"
+                type="password"
+                required
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                dir="ltr"
+                className="w-full rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink outline-none transition-colors focus:border-brand"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-xl bg-brand py-2.5 text-sm font-semibold text-brand-on transition-colors hover:bg-brand-hover disabled:opacity-50"
+            >
+              {loading ? "در حال بررسی..." : "ورود"}
+            </button>
+          </form>
+
+          <div className="mt-5 flex items-center justify-center gap-1.5 rounded-xl bg-teal-bg px-3 py-2 text-xs font-medium text-teal">
+            <ShieldIcon className="h-3.5 w-3.5" />
+            <span>اتصال امن داخلی</span>
+          </div>
+        </section>
       </div>
     </main>
   );
