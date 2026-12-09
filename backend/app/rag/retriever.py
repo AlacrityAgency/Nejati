@@ -5,7 +5,8 @@ Enforces version_id, is_deleted_in_version = FALSE, and allowed_domains (RLS par
 from __future__ import annotations
 
 import math
-from typing import Any, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from backend.app.rag.normalizer_fa import normalize_persian
 from workers.embedder_onnx import OfflineOnnxEmbedder, expand_persian_synonyms

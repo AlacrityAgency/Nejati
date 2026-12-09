@@ -9,8 +9,9 @@ from __future__ import annotations
 import hashlib
 import math
 import os
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any
 
 from backend.app.rag.normalizer_fa import normalize_persian
 

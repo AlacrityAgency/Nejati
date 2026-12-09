@@ -26,7 +26,7 @@ REQUIRED_DOCS = [
     "docs/ThirdPartyNotices.txt",
 ]
 
-FORBIDDEN_TELEMETRY_RE = re.compile(r"https?://(?:[a-z0-9-]+\.)?(?:bim2bi\.ir|analytics\.speckle\.systems)", re.I)
+FORBIDDEN_TELEMETRY_RE = re.compile(r"https?://(?:[a-z0-9-]+\.)?(?:bim2bi\.ir|analytics\.speckle\.systems)", re.IGNORECASE)
 
 
 def main() -> int:

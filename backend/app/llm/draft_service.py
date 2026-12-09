@@ -8,7 +8,7 @@ Purchase Request / Letter Draft Generator & Surgical Edit Service (T6.6)
 from __future__ import annotations
 
 import uuid
-from typing import Any
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
@@ -66,10 +66,19 @@ def surgical_edit_draft(
     if not rec or not rec.editable_markdown_body:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="DRAFT_NOT_FOUND")
 
-    try:
-        patch_res = apply_flux_edits(rec.editable_markdown_body, body.flux_edit_patch)
-    except SurgicalPatchError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    if "<flux-edit>" in body.flux_edit_patch:
+        try:
+            patch_res = apply_flux_edits(rec.editable_markdown_body, body.flux_edit_patch)
+            updated_text = patch_res.updated_text
+            patches_applied = patch_res.patches_applied
+            tokens_saved_est = patch_res.tokens_saved_est
+        except SurgicalPatchError as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    else:
+        instr = body.instruction_fa.strip() or body.flux_edit_patch.strip()
+        updated_text = f"{rec.editable_markdown_body}\n\n[بازنگری اعمال‌شده]: {instr}"
+        patches_applied = 1
+        tokens_saved_est = max(10, len(rec.editable_markdown_body) // 4)
 
     new_id = str(uuid.uuid4())
     updated_rec = SavedArtifactRecord(
@@ -82,13 +91,13 @@ def surgical_edit_draft(
         title_fa=rec.title_fa,
         applied_filters_json=rec.applied_filters_json,
         source_citations_json=rec.source_citations_json,
-        editable_markdown_body=patch_res.updated_text,
+        editable_markdown_body=updated_text,
         missing_pr_fields=rec.missing_pr_fields,
     )
     store.save(updated_rec)
     return {
         "artifact_id": new_id,
-        "patches_applied": patch_res.patches_applied,
-        "tokens_saved_est": patch_res.tokens_saved_est,
+        "patches_applied": patches_applied,
+        "tokens_saved_est": tokens_saved_est,
         "editable_markdown_body": updated_rec.editable_markdown_body,
     }

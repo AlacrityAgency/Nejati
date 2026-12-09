@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import secrets
 import time
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
@@ -40,7 +41,7 @@ def generate_session_id() -> str:
 
 def sign_pbirs_headers(username: str, secret: str, ts: int | None = None) -> dict[str, str]:
     now = ts if ts is not None else int(time.time())
-    payload = f"{username}:{now}".encode("utf-8")
+    payload = f"{username}:{now}".encode()
     sig = hmac.new(secret.encode("utf-8"), payload, hashlib.sha256).hexdigest()
     return {
         "X-BIM-User": username,
@@ -65,6 +66,6 @@ def verify_pbirs_signature(
     if abs(now - ts) > max_age_sec:
         return False
     expected = hmac.new(
-        secret.encode("utf-8"), f"{username}:{ts}".encode("utf-8"), hashlib.sha256
+        secret.encode("utf-8"), f"{username}:{ts}".encode(), hashlib.sha256
     ).hexdigest()
     return hmac.compare_digest(expected, sig)

@@ -22,7 +22,7 @@ interface FinOpsItem {
 
 export function AdminFinOpsTab() {
   const [items, setItems] = useState<FinOpsItem[]>([]);
-  const [projectId, setProjectId] = useState("p1");
+  const [projectId, setProjectId] = useState("00000000-0000-0000-0000-000000000101");
   const [periodKey, setPeriodKey] = useState("1405-09");
   const [capMicros, setCapMicros] = useState("1000000");
   const [budgetMsg, setBudgetMsg] = useState<string | null>(null);

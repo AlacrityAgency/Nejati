@@ -1,5 +1,7 @@
 from pathlib import Path
+
 import openpyxl
+
 from backend.app.analytics.chart_bridge import apply_auto_top_n, render_chart_to_png
 from workers.excel_renderer import render_three_sheet_excel
 

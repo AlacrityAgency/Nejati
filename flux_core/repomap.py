@@ -6,7 +6,8 @@ token-budgeted map.
 from __future__ import annotations
 
 from collections import defaultdict
-from typing import Iterable
+from collections.abc import Iterable
+
 from flux_core.retrieval import count_tokens_offline
 
 

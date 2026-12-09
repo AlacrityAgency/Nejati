@@ -1,10 +1,16 @@
 import uuid
 from pathlib import Path
+
 from fastapi.testclient import TestClient
 
 from backend.app.core.redis_client import InMemorySessionStore, set_session_store
 from backend.app.core.security import hash_password
-from backend.app.iam.store import MembershipRecord, ProjectRecord, UserRecord, reset_iam_store
+from backend.app.iam.store import (
+    MembershipRecord,
+    ProjectRecord,
+    UserRecord,
+    reset_iam_store,
+)
 from backend.app.main import app
 from backend.app.rag.retriever import HybridRetriever
 from tests.synthetic_data_gen.generate_dataset import generate_project_dataset

@@ -1,5 +1,6 @@
 from datetime import date
 from pathlib import Path
+
 from backend.app.analytics.chart_bridge import render_chart_to_png
 from backend.app.analytics.sql_tools import ProjectAnalyticsDataset, ReadOnlySqlTools
 from backend.app.rag.conflict_detector import detect_version_conflicts

@@ -63,37 +63,67 @@ export function AdminProvidersTab() {
         onSubmit={handleSave}
         className="grid grid-cols-1 gap-3.5 rounded-2xl border border-line bg-surface p-5 shadow-sm md:grid-cols-2"
       >
-        <input
-          placeholder="کد سرویس"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          required
-          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
-        />
-        <input
-          placeholder="نام نمایشی"
-          value={nameFa}
-          onChange={(e) => setNameFa(e.target.value)}
-          required
-          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
-        />
-        <input
-          placeholder="https://api.example.ir/v1"
-          value={baseUrl}
-          onChange={(e) => setBaseUrl(e.target.value)}
-          required
-          dir="ltr"
-          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
-        />
-        <input
-          type="password"
-          placeholder="کلید API"
-          value={apiKey}
-          onChange={(e) => setApiKey(e.target.value)}
-          required
-          dir="ltr"
-          className="rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
-        />
+        <div>
+          <label htmlFor="prov-code" className="mb-1 block text-xs font-medium text-ink-secondary">
+            کد سرویس
+          </label>
+          <input
+            id="prov-code"
+            name="provider_code"
+            placeholder="مثلاً: avalai"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            required
+            dir="ltr"
+            className="w-full rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
+          />
+        </div>
+        <div>
+          <label htmlFor="prov-name" className="mb-1 block text-xs font-medium text-ink-secondary">
+            نام نمایشی
+          </label>
+          <input
+            id="prov-name"
+            name="display_name_fa"
+            placeholder="نام سرویس‌دهنده"
+            value={nameFa}
+            onChange={(e) => setNameFa(e.target.value)}
+            required
+            className="w-full rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
+          />
+        </div>
+        <div>
+          <label htmlFor="prov-url" className="mb-1 block text-xs font-medium text-ink-secondary">
+            آدرس پایه (`Base URL`)
+          </label>
+          <input
+            id="prov-url"
+            name="base_url"
+            placeholder="https://api.example.ir/v1"
+            value={baseUrl}
+            onChange={(e) => setBaseUrl(e.target.value)}
+            required
+            dir="ltr"
+            className="w-full rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
+          />
+        </div>
+        <div>
+          <label htmlFor="prov-key" className="mb-1 block text-xs font-medium text-ink-secondary">
+            کلید API
+          </label>
+          <input
+            id="prov-key"
+            name="api_key"
+            type="password"
+            autoComplete="new-password"
+            placeholder="sk-..."
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            required
+            dir="ltr"
+            className="w-full rounded-xl border border-line-strong bg-subtle px-3.5 py-2.5 text-left text-sm text-ink placeholder:text-ink-muted outline-none focus:border-brand"
+          />
+        </div>
         <button
           type="submit"
           className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-brand-on transition-colors hover:bg-brand-hover md:col-span-2"
@@ -104,7 +134,12 @@ export function AdminProvidersTab() {
       </form>
 
       <div className="space-y-2.5">
-        {providers.map((p) => (
+        {providers.length === 0 ? (
+          <div className="rounded-2xl border border-line bg-surface p-4 text-xs text-ink-secondary">
+            هنوز هیچ سرویس‌دهنده API ثبت نشده است.
+          </div>
+        ) : (
+          providers.map((p) => (
           <div
             key={p.provider_code}
             className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4 shadow-sm"
@@ -130,7 +165,8 @@ export function AdminProvidersTab() {
               <span>{p.is_active ? "فعال" : "فعال‌سازی"}</span>
             </button>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );

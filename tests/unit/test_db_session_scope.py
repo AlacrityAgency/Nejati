@@ -1,4 +1,5 @@
 import pytest
+
 from backend.app.core.db import (
     build_ro_scope_statements,
     sanitize_allowed_domains,

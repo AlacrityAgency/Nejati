@@ -1,10 +1,16 @@
 import uuid
+
 from fastapi.testclient import TestClient
 
 from backend.app.core.config import get_settings
 from backend.app.core.redis_client import InMemorySessionStore, set_session_store
 from backend.app.core.security import hash_password, verify_pbirs_signature
-from backend.app.iam.store import MembershipRecord, ProjectRecord, UserRecord, reset_iam_store
+from backend.app.iam.store import (
+    MembershipRecord,
+    ProjectRecord,
+    UserRecord,
+    reset_iam_store,
+)
 from backend.app.main import app
 
 

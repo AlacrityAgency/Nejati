@@ -7,7 +7,11 @@ import uuid
 from types import SimpleNamespace
 
 from backend.app.core.config import get_settings
-from backend.app.finops.budget_ledger import BudgetLedgerStore, get_budget_ledger, reset_budget_ledger
+from backend.app.finops.budget_ledger import (
+    BudgetLedgerStore,
+    get_budget_ledger,
+    reset_budget_ledger,
+)
 from backend.app.finops.pg_ledger import PostgresBudgetLedger, PostgresProviderStore
 from backend.app.iam.pg_store import PostgresIamStore
 from backend.app.iam.store import (
@@ -94,8 +98,8 @@ def test_dual_mode_selector_switches_between_inmemory_and_postgres(monkeypatch):
     monkeypatch.setenv("USE_POSTGRES_STORE", "false")
     reset_iam_store(None)
     # Force re-eval by clearing module global
-    import backend.app.iam.store as iam_mod
     import backend.app.finops.budget_ledger as fin_mod
+    import backend.app.iam.store as iam_mod
 
     iam_mod._default_iam_store = None
     fin_mod._ledger_store = None

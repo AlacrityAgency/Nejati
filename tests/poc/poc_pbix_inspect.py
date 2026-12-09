@@ -19,7 +19,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-
 EXTERNAL_URL_RE = re.compile(
     r"https?://(?:[a-zA-Z0-9-]+\.)*(?:bim2bi\.ir|speckle\.systems|releases\.speckle\.dev)(?:/[^\s\"'\\]*)?",
     re.IGNORECASE,

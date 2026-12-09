@@ -35,7 +35,11 @@ export default function LoginPage() {
       } else if (res.is_system_admin) {
         router.push("/admin");
       } else {
-        router.push("/workspace/proj_01");
+        const me = await apiFetch<{ projects: Array<{ project_code: string }> }>("/api/v1/auth/me").catch(
+          () => ({ projects: [] })
+        );
+        const firstCode = me.projects?.[0]?.project_code || "proj_01";
+        router.push(`/workspace/${firstCode}`);
       }
     } catch {
       setError("نام کاربری یا رمز عبور نامعتبر است.");

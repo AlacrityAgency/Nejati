@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any
+
 from fastapi import Cookie, Depends, HTTPException, Path, Request, status
 
 from backend.app.core.redis_client import get_user_session
@@ -102,6 +103,23 @@ def require_system_admin(ctx: AuthContext = Depends(get_current_auth)) -> AuthCo
     return ctx
 
 
+def require_project_roles(*allowed_roles: str):
+    """Enforces project context AND that user has one of allowed_roles (or is_system_admin)."""
+    allowed_set = frozenset(allowed_roles)
+
+    def _checker(ctx: AuthContext = Depends(require_project_context)) -> AuthContext:
+        if ctx.user.is_system_admin:
+            return ctx
+        if ctx.role_code not in allowed_set:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="INSUFFICIENT_PROJECT_ROLE",
+            )
+        return ctx
+
+    return _checker
+
+
 def require_project_context(
     code: str = Path(..., description="Project code e.g. proj_01"),
     ctx: AuthContext = Depends(get_current_auth),
@@ -124,3 +142,20 @@ def require_project_context(
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PROJECT_ACCESS_REVOKED")
 
     return ctx
+
+
+def require_project_roles(*allowed_roles: str):
+    """Enforces project context AND that user has one of allowed_roles (or is_system_admin)."""
+    allowed_set = frozenset(allowed_roles)
+
+    def _checker(ctx: AuthContext = Depends(require_project_context)) -> AuthContext:
+        if ctx.user.is_system_admin:
+            return ctx
+        if ctx.role_code not in allowed_set:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="INSUFFICIENT_PROJECT_ROLE",
+            )
+        return ctx
+
+    return _checker

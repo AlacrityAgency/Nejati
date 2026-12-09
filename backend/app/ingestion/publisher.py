@@ -7,7 +7,7 @@ validation AND successful PBIRS Model.Refresh.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from backend.app.ingestion.pbirs_client import PbirsClient, PbirsRefreshError
@@ -105,7 +105,7 @@ def publish_version(
         raise
 
     # Atomic pointer swap ONLY after PBIRS refresh succeeds
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     ver.publish_state = "PUBLISHED"
     ver.published_at = now.isoformat()
     store.set_version_state(project_code, ver.version_id, "PUBLISHED", now)

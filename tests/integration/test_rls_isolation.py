@@ -1,5 +1,7 @@
 import os
+
 import pytest
+
 from db.provision_projects import load_sql
 
 

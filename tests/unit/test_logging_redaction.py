@@ -1,6 +1,11 @@
 import logging
 from io import StringIO
-from backend.app.core.logging_redact import RedactingFormatter, RedactingLogFilter, redact_sensitive_text
+
+from backend.app.core.logging_redact import (
+    RedactingFormatter,
+    RedactingLogFilter,
+    redact_sensitive_text,
+)
 
 
 def test_redact_sensitive_text_removes_secrets():

@@ -1,5 +1,6 @@
 import json
 import uuid
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
@@ -7,7 +8,9 @@ from fastapi.testclient import TestClient
 from backend.app.core.config import get_settings
 from backend.app.core.redis_client import InMemorySessionStore, set_session_store
 from backend.app.core.security import hash_password
-from backend.app.finops.provider_admin_router import get_provider_store, reset_provider_store
+from backend.app.finops.provider_admin_router import (
+    reset_provider_store,
+)
 from backend.app.iam.store import UserRecord, reset_iam_store
 from backend.app.llm.adapter import IranianLLMClient, LLMProviderUnavailableError
 from backend.app.main import app

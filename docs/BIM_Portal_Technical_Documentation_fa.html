@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>مستندات جامع فنی، معماری و راهنمای کاربری پورتال هوشمند BIM 4D/5D</title>
+  <style>
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("../portal/public/fonts/Vazirmatn-Regular.woff2") format("woff2");
+      font-weight: 400;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("../portal/public/fonts/Vazirmatn-Medium.woff2") format("woff2");
+      font-weight: 500;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("../portal/public/fonts/Vazirmatn-SemiBold.woff2") format("woff2");
+      font-weight: 600;
+      font-style: normal;
+    }
+    @font-face {
+      font-family: "Vazirmatn";
+      src: url("../portal/public/fonts/Vazirmatn-Bold.woff2") format("woff2");
+      font-weight: 700;
+      font-style: normal;
+    }
+
+    :root {
+      --ink: #0f172a;
+      --ink-muted: #475569;
+      --brand: #1d4ed8;
+      --brand-light: #eff6ff;
+      --teal: #0f766e;
+      --teal-light: #f0fdfa;
+      --line: #e2e8f0;
+      --bg-subtle: #f8fafc;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: "Vazirmatn", Tahoma, sans-serif;
+      color: var(--ink);
+      background: #ffffff;
+      margin: 0;
+      padding: 0;
+      line-height: 1.8;
+      font-size: 13.5px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 32px 28px 56px;
+    }
+
+    /* Cover Header */
+    .cover {
+      border: 1px solid var(--line);
+      border-top: 6px solid var(--brand);
+      border-radius: 16px;
+      padding: 36px 32px;
+      background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
+      margin-bottom: 32px;
+    }
+    .cover-badge {
+      display: inline-block;
+      background: var(--brand);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+    .cover h1 {
+      font-size: 26px;
+      margin: 0 0 10px;
+      color: var(--ink);
+      line-height: 1.4;
+    }
+    .cover p.subtitle {
+      font-size: 14px;
+      color: var(--ink-muted);
+      margin: 0 0 22px;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    .meta-card {
+      background: #fff;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 10px 12px;
+    }
+    .meta-card .label {
+      font-size: 11px;
+      color: var(--ink-muted);
+    }
+    .meta-card .value {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+    }
+
+    /* Headings */
+    h2 {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--brand);
+      border-bottom: 2px solid var(--line);
+      padding-bottom: 6px;
+      margin: 34px 0 14px;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--ink);
+      margin: 22px 0 10px;
+      page-break-after: avoid;
+    }
+    p { margin: 0 0 12px; text-align: justify; }
+    ul, ol { margin: 0 0 14px; padding-right: 22px; }
+    li { margin-bottom: 6px; }
+
+    /* BiDi-safe inline code */
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      background: #f1f5f9;
+      color: #1e293b;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid #e2e8f0;
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+    pre {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      direction: ltr;
+      text-align: left;
+      overflow-x: auto;
+      line-height: 1.55;
+      margin: 12px 0 18px;
+      page-break-inside: avoid;
+    }
+
+    /* Tables */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 20px;
+      font-size: 12px;
+      page-break-inside: avoid;
+    }
+    th, td {
+      border: 1px solid var(--line);
+      padding: 8px 10px;
+      text-align: right;
+      vertical-align: top;
+    }
+    th {
+      background: var(--bg-subtle);
+      font-weight: 700;
+      color: var(--ink);
+    }
+    tr:nth-child(even) td {
+      background: #fcfdff;
+    }
+
+    /* Callouts */
+    .callout {
+      border-right: 4px solid var(--teal);
+      background: var(--teal-light);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 14px 0 18px;
+      font-size: 12.5px;
+      page-break-inside: avoid;
+    }
+    .callout.warn {
+      border-right-color: var(--warn);
+      background: var(--warn-bg);
+    }
+
+    /* Diagram Box */
+    .diagram-box {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px;
+      background: #ffffff;
+      margin: 16px 0 22px;
+      text-align: center;
+      page-break-inside: avoid;
+    }
+    .diagram-box svg {
+      max-width: 100%;
+      height: auto;
+    }
+
+    /* Screenshot Cards */
+    .figure {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      background: var(--bg-subtle);
+      margin: 18px 0 24px;
+      page-break-inside: avoid;
+    }
+    .figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-bottom: 1px solid var(--line);
+    }
+    .figure-caption {
+      padding: 10px 14px;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+    .figure-caption strong {
+      color: var(--ink);
+    }
+
+    .page-break {
+      page-break-before: always;
+    }
+
+    @page {
+      size: A4;
+      margin: 14mm 12mm;
+    }
+    @media print {
+      body { font-size: 11.5px; }
+      .container { max-width: none; padding: 0; }
+      .cover { padding: 24px; }
+      a { color: inherit; text-decoration: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- COVER -->
+    <header class="cover">
+      <div class="cover-badge">نسخه مستندات: 4.0.0 — استقرار بومی (Air-Gapped On-Premise)</div>
+      <h1>مستندات جامع فنی، معماری و راهنمای کاربری<br />پورتال هوشمند <code>BIM 4D/5D</code> و اسناد پروژه</h1>
+      <p class="subtitle">
+        سامانه یکپارچه تحلیل زمان‌بندی (<code>4D</code>)، برآورد و هزینه (<code>5D</code>)، زنجیره تدارکات، اسناد قراردادی و گزارش‌های تعاملی <code>Power BI</code> با دستیار هوشمند مستندمحور و مدیریت مالی توکن (<code>FinOps</code>).
+      </p>
+      <div class="meta-grid">
+        <div class="meta-card">
+          <div class="label">پشته بک‌اند</div>
+          <div class="value"><code>FastAPI</code> / <code>Python 3.12+</code></div>
+        </div>
+        <div class="meta-card">
+          <div class="label">پشته فرانت‌اند</div>
+          <div class="value"><code>Next.js 15</code> / <code>React 19</code></div>
+        </div>
+        <div class="meta-card">
+          <div class="label">پایگاه داده و کش</div>
+          <div class="value"><code>PostgreSQL 16</code> + <code>pgvector</code> + <code>Redis 7</code></div>
+        </div>
+        <div class="meta-card">
+          <div class="label">استنتاج آفلاین <code>CPU</code></div>
+          <div class="value"><code>PaddleOCR ONNX</code> + <code>ONNX INT8</code></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- SECTION 1 -->
+    <h2>۱. معرفی سامانه و اهداف کلان</h2>
+    <p>
+      پورتال هوشمند <code>BIM 4D/5D</code> برای سازمان‌های عمرانی و تیم‌های کنترل پروژه طراحی شده است تا ۱۰+ پروژه مستقل را در یک بستر امن و کاملاً ایزوله مدیریت کنند. در این سامانه، داده‌های زمان‌بندی (<code>MS Project .mpp</code>)، برآورد و صورت‌وضعیت (<code>5D Cost Excel</code>)، تدارکات، نگاشت‌های بین‌حوزه‌ای و اسناد <code>PDF</code> (اعم از متنی و اسکن‌شده فارسی) به صورت نسخه‌بندی‌شده و اتمی پردازش می‌شوند و هم‌زمان در گزارش‌های <code>Power BI Report Server (PBIRS)</code> و دستیار هوشمند چت در دسترس قرار می‌گیرند.
+    </p>
+    <ul>
+      <li><strong>برابری عددی ۱۰۰٪ بین گزارش و چت:</strong> تمامی محاسبات مهندسی (از جمله جریان نقدینگی <code>CASH FLOW-STR</code> و نرخ پویا یورو) صرفاً توسط توابع و نماهای معنایی <code>PostgreSQL</code> (<code>Semantic Views</code>) محاسبه می‌شوند و مدل زبانی هرگز حق تولید یا حدس عدد ندارد.</li>
+      <li><strong>استقرار کاملاً آفلاین و بدون نیاز به <code>GPU</code>:</strong> موتورهای <code>PyMuPDF</code>، <code>PaddleOCR ONNX</code>، بردارساز <code>ONNX INT8 768-D</code> و رندر نمودار <code>ECharts SSR</code> همگی روی <code>CPU</code> و بدون نیاز به اینترنت اجرا می‌شوند.</li>
+      <li><strong>قرنطینه چندپروژه‌ای و کنترل دسترسی سطری (<code>RLS</code>):</strong> جداسازی افقی بین پروژه‌ها (<code>proj_01</code> تا <code>proj_10</code>) و جداسازی عمودی در ۴ حوزه <code>4D_PLANNING</code>، <code>5D_COST</code>، <code>PROCUREMENT</code> و <code>CONTRACTS_DOCS</code> در سطح پایگاه داده و نشست اعمال می‌شود.</li>
+    </ul>
+
+    <!-- SECTION 2 -->
+    <h2>۲. معماری کلان سیستم (<code>System Architecture</code>)</h2>
+    <p>
+      سامانه روی سرور <code>Windows Server 2022</code> به همراه <code>Docker</code> مستقر می‌شود. تمامی ترافیک ورودی از طریق پروکسی معکوس <code>Caddy</code> (پورت <code>443 HTTPS</code>) عبور کرده و پیش از ورود به سرویس‌های داخلی (<code>PBIRS</code> و <code>Speckle</code>) توسط اندپوینت احراز هویت لبه (<code>Edge Auth</code>) در <code>FastAPI</code> راستی‌آزمایی می‌شود.
+    </p>
+
+    <div class="diagram-box">
+      <svg viewBox="0 0 880 330" xmlns="http://www.w3.org/2000/svg" aria-label="System Architecture Diagram">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="#475569" />
+          </marker>
+        </defs>
+        <rect x="8" y="8" width="864" height="314" rx="12" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5" />
+
+        <!-- Browser -->
+        <rect x="28" y="125" width="125" height="72" rx="10" fill="#eff6ff" stroke="#1d4ed8" stroke-width="1.8" />
+        <text x="90" y="156" text-anchor="middle" font-size="12" font-weight="700" fill="#1e3a8a">Client Browser</text>
+        <text x="90" y="175" text-anchor="middle" font-size="10" fill="#475569">PM / Operator / Admin</text>
+
+        <!-- Caddy Reverse Proxy -->
+        <rect x="190" y="115" width="145" height="92" rx="10" fill="#f0fdfa" stroke="#0f766e" stroke-width="1.8" />
+        <text x="262" y="145" text-anchor="middle" font-size="12" font-weight="700" fill="#115e59">Caddy Reverse Proxy</text>
+        <text x="262" y="164" text-anchor="middle" font-size="10" fill="#475569">HTTPS :443 + Edge Auth</text>
+        <text x="262" y="182" text-anchor="middle" font-size="9.5" fill="#0f766e">X-BIM-User HMAC SSO</text>
+
+        <!-- Services Column -->
+        <rect x="385" y="28" width="185" height="58" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+        <text x="477" y="52" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Next.js 15 Portal (:3000)</text>
+        <text x="477" y="70" text-anchor="middle" font-size="9.5" fill="#475569">RTL UI, SplitViewport, Admin</text>
+
+        <rect x="385" y="102" width="185" height="62" rx="8" fill="#ffffff" stroke="#2563eb" stroke-width="1.5" />
+        <text x="477" y="127" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">FastAPI Backend (:8000)</text>
+        <text x="477" y="146" text-anchor="middle" font-size="9.5" fill="#475569">IAM, Chat, SQL Tools, FinOps</text>
+
+        <rect x="385" y="180" width="185" height="54" rx="8" fill="#ffffff" stroke="#7c3aed" stroke-width="1.5" />
+        <text x="477" y="203" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">PBIRS + CustomAuth (C#)</text>
+        <text x="477" y="220" text-anchor="middle" font-size="9.5" fill="#475569">/reports/proj_XX/MainReport</text>
+
+        <rect x="385" y="248" width="185" height="54" rx="8" fill="#ffffff" stroke="#0d9488" stroke-width="1.5" />
+        <text x="477" y="271" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">Celery CPU Workers</text>
+        <text x="477" y="288" text-anchor="middle" font-size="9.5" fill="#475569">MPXJ, PaddleOCR, ONNX INT8</text>
+
+        <!-- Data Column -->
+        <rect x="630" y="34" width="220" height="82" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.8" />
+        <text x="740" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#92400e">PostgreSQL 16 + pgvector</text>
+        <text x="740" y="79" text-anchor="middle" font-size="10" fill="#475569">core_iam_finops + proj_01..10</text>
+        <text x="740" y="96" text-anchor="middle" font-size="9.5" fill="#b45309">FORCE RLS + Semantic Views</text>
+
+        <rect x="630" y="136" width="220" height="66" rx="10" fill="#fef2f2" stroke="#dc2626" stroke-width="1.5" />
+        <text x="740" y="162" text-anchor="middle" font-size="12" font-weight="700" fill="#991b1b">Redis 7 (AOF)</text>
+        <text x="740" y="182" text-anchor="middle" font-size="10" fill="#475569">Sessions, Revocation &amp; Queues</text>
+
+        <rect x="630" y="222" width="220" height="76" rx="10" fill="#f1f5f9" stroke="#475569" stroke-width="1.5" />
+        <text x="740" y="248" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">SMB Project Storage (Jailed)</text>
+        <text x="740" y="266" text-anchor="middle" font-size="9.5" fill="#475569">Inbox / Staging / Versions</text>
+        <text x="740" y="282" text-anchor="middle" font-size="9.5" fill="#475569">Artifacts / Backups (5GB Quota)</text>
+
+        <!-- Arrows -->
+        <line x1="153" y1="161" x2="188" y2="161" stroke="#475569" stroke-width="1.6" marker-end="url(#arrow)" />
+        <line x1="335" y1="138" x2="383" y2="57" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
+        <line x1="335" y1="155" x2="383" y2="133" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
+        <line x1="335" y1="175" x2="383" y2="207" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
+        <line x1="570" y1="120" x2="628" y2="75" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
+        <line x1="570" y1="140" x2="628" y2="165" stroke="#475569" stroke-width="1.4" marker-end="url(#arrow)" />
+        <line x1="570" y1="207" x2="628" y2="95" stroke="#7c3aed" stroke-width="1.3" stroke-dasharray="4 3" marker-end="url(#arrow)" />
+        <line x1="570" y1="265" x2="628" y2="180" stroke="#0d9488" stroke-width="1.3" marker-end="url(#arrow)" />
+        <line x1="570" y1="278" x2="628" y2="260" stroke="#0d9488" stroke-width="1.3" marker-end="url(#arrow)" />
+      </svg>
+    </div>
+
+    <div class="callout">
+      <strong>قاعده کلیدی ذخیره‌سازی:</strong> داده‌های <code>PostgreSQL 16</code> و <code>Redis 7</code> منحصراً روی دیسک بومی لینوکس (<code>Docker Volume</code> / <code>ext4</code>) نگهداری می‌شوند و هرگز روی اشتراک شبکه <code>SMB</code> قرار نمی‌گیرند. مسیر <code>SMB</code> صرفاً برای فایل‌های ورودی (<code>Inbox</code>)، میانی (<code>Staging</code>)، نسخه‌ها (<code>Versions</code>)، خروجی‌ها (<code>Artifacts</code>) و بکاپ‌ها استفاده می‌شود.
+    </div>
+
+    <!-- SECTION 3 -->
+    <h2>۳. ساختار فنی پروژه و ماژول‌ها (<code>Repository Structure</code>)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 22%;">مسیر پوشه</th>
+          <th style="width: 28%;">تکنولوژی / نقش</th>
+          <th>مسئولیت‌های کلیدی در سامانه</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>backend/app/</code></td>
+          <td><code>FastAPI</code> + <code>SQLAlchemy</code></td>
+          <td>هسته <code>REST API</code> شامل ماژول‌های <code>core</code> (تنظیمات، <code>DB RLS</code>، <code>Redis</code>، سانسور لاگ)، <code>iam</code>، <code>projects</code>، <code>ingestion</code>، <code>analytics</code>، <code>llm</code>، <code>rag</code>، <code>finops</code>، <code>ops</code> و <code>edge_auth</code>.</td>
+        </tr>
+        <tr>
+          <td><code>portal/src/</code></td>
+          <td><code>Next.js 15</code> + <code>Tailwind CSS</code></td>
+          <td>رابط کاربری کاملاً راست‌به‌چپ فارسی شامل صفحات <code>/login</code>، <code>/change-password</code>، <code>/workspace/[projectCode]</code>، <code>/operator/[projectCode]</code> و <code>/admin</code> همراه با فونت محلی <code>Vazirmatn</code>.</td>
+        </tr>
+        <tr>
+          <td><code>workers/</code></td>
+          <td><code>Celery</code> + <code>ONNX</code> + <code>MPXJ</code></td>
+          <td>رصدگر فایل <code>SMB Polling</code>، استخراج <code>.mpp</code> با <code>JPype1/MPXJ</code>، <code>OCR</code> دولایه فارسی (<code>PyMuPDF</code> + <code>PaddleOCR ONNX</code>)، بردارساز <code>ONNX INT8 768-D</code> و رندر نمودار/اکسل (<code>ECharts SSR</code>).</td>
+        </tr>
+        <tr>
+          <td><code>flux_core/</code></td>
+          <td>هسته بهینه‌سازی <code>Flux</code></td>
+          <td>بسته‌بندی هوشمند کانتکست (<code>build_pack</code>)، شمارش توکن آفلاین، ویرایش جراحی <code>&lt;flux-edit&gt;</code>، محاسبه هزینه به میکرو (<code>BIGINT</code>) و قفل مسیر (<code>resolve_jailed_path</code>).</td>
+        </tr>
+        <tr>
+          <td><code>db/migrations/</code></td>
+          <td><code>PostgreSQL 16</code> SQL</td>
+          <td>اسکریپت‌های <code>001_core_iam_finops.sql</code>، <code>002_project_schema_template.sql</code>، <code>003_semantic_views_and_fn.sql</code> و <code>004_rls_policies.sql</code> به همراه <code>provision_projects.py</code>.</td>
+        </tr>
+        <tr>
+          <td><code>pbirs_sso/</code></td>
+          <td><code>C# (.NET)</code> + <code>Caddy</code></td>
+          <td>افزونه <code>BimPortalCustomAuth</code> برای ورود یکپارچه (<code>SSO</code>) بدون رمز مجدد به <code>Power BI Report Server</code> و قالب‌های <code>Caddyfile</code> / <code>IIS ARR</code>.</td>
+        </tr>
+        <tr>
+          <td><code>infra/</code> و <code>scripts/</code></td>
+          <td><code>Docker Compose</code> + <code>PowerShell</code></td>
+          <td>پیکربندی محیط‌های توسعه و پروداکشن، بیلد بسته آفلاین <code>linux/amd64</code>، اسکریپت‌های <code>install</code>، <code>backup</code>، <code>restore</code>، <code>upgrade</code>، <code>rollback</code>، <code>uninstall</code> و <code>pbix_sanitizer.py</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- SECTION 4 -->
+    <h2 class="page-break">۴. معماری پایگاه داده، الگوی دوحالته و امنیت چندلایه</h2>
+    <h3>۴.۱. الگوی مخزن دوحالته (<code>Dual-Mode Repository Pattern</code>)</h3>
+    <p>
+      تمامی مخازن اصلی بک‌اند (<code>IAM</code>، <code>FinOps BudgetLedger</code>، <code>LLM Providers</code>، <code>Ingestion Versions</code>، <code>Artifacts</code>، <code>SQL Tools</code> و <code>RAG Store</code>) از تزریق وابستگی <code>FastAPI</code> پیروی می‌کنند و بر اساس متغیر محیطی <code>USE_POSTGRES_STORE</code> به‌طور خودکار بین پیاده‌سازی واقعی <code>PostgreSQL 16</code> (در پروداکشن) و نسخه درون‌حافظه‌ای <code>InMemory</code> (در تست‌های واحد ایزوله) جابه‌جا می‌شوند.
+    </p>
+
+    <h3>۴.۲. ساختار اسکیماهای پایگاه داده</h3>
+    <ul>
+      <li><strong>اسکیمای مرکزی <code>core_iam_finops</code> (۷ جدول):</strong> شامل <code>projects</code>، <code>users</code> (هش <code>Argon2id</code>)، <code>project_memberships</code>، <code>llm_providers</code> (کلید رمزنگاری‌شده با <code>Fernet</code>)، <code>flux_project_budgets</code> (مبالغ صرفاً <code>BIGINT</code> میکرو با ستون محاسباتی <code>hard_stop_reached</code>)، <code>flux_call_receipts</code> و <code>security_audit_logs</code>.</li>
+      <li><strong>اسکیمای اختصاصی هر پروژه <code>proj_01</code> تا <code>proj_10</code> (۱۸ جدول + ۳ نما + ۱ تابع):</strong> شامل <code>data_versions</code>، <code>dim_calendar</code> (هفته‌های شنبه‌محور جلالی)، <code>bim_elements</code>، <code>schedule_activities</code>، <code>bim_4d_links</code>، <code>task_daily_weights</code>، <code>element_daily_cashflow</code>، <code>bim_5d_cost_ledger</code>، <code>procurement_items</code>، <code>document_blobs</code>، <code>document_chunks</code> (ستون <code>vector(768)</code>)، <code>version_documents</code>، جداول نگاشت <code>M:N</code>، <code>saved_artifacts</code> و تاریخچه چت.</li>
+    </ul>
+
+    <h3>۴.۳. امنیت <code>RBAC</code>، قرنطینه پروژه و <code>FORCE RLS</code></h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">لایه امنیتی</th>
+          <th>مکانیزم پیاده‌سازی‌شده در کد</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>احراز هویت و نشست</td>
+          <td>رمزهای عبور با <code>Argon2id</code> هش می‌شوند؛ کوکی نشست <code>bim_sid</code> با پرچم‌های <code>HttpOnly</code>، <code>SameSite=lax</code> و <code>Secure</code> (در پروداکشن) صادر شده و در <code>Redis 7</code> نگهداری می‌شود. تغییر رمز در ورود اول اجباری است.</td>
+        </tr>
+        <tr>
+          <td>قطع آنی نشست (&lt; ۱ ثانیه)</td>
+          <td>با غیرفعال‌سازی کاربر یا تغییر نقش در پنل مدیریت، هم‌زمان <code>session_epoch</code> کاربر در دیتابیس افزایش می‌یابد و تمام کلیدهای <code>Redis</code> او حذف می‌شوند.</td>
+        </tr>
+        <tr>
+          <td>قرنطینه افقی پروژه</td>
+          <td>وابستگی <code>require_project_context</code> تطابق <code>project_code</code> در آدرس <code>URL</code> با <code>active_project_id</code> در نشست کاربر را بررسی می‌کند؛ هرگونه دسترسی مستقیم به پروژه دیگر کد <code>403</code> می‌گیرد.</td>
+        </tr>
+        <tr>
+          <td>تفکیک نقش (<code>RBAC</code>)</td>
+          <td>۴ نقش <code>System Admin</code>، <code>MANAGER</code>، <code>OPERATOR</code> و <code>VIEWER</code>. عملیات حساس <code>publish</code> و <code>rollback</code> با <code>require_project_roles("OPERATOR", "MANAGER")</code> قفل شده و برای <code>VIEWER</code> کد <code>403</code> برمی‌گرداند.</td>
+        </tr>
+        <tr>
+          <td>امنیت سطری (<code>FORCE RLS</code>)</td>
+          <td>تمام کوئری‌های تحلیلی و <code>Artifact</code> از طریق <code>get_project_ro_sync_session</code> اجرا می‌شوند که در ابتدای تراکنش دستورات <code>SET LOCAL ROLE bim_readonly_app</code>، <code>SET LOCAL search_path</code> و <code>SET LOCAL app.allowed_domains</code> را اعمال می‌کند.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- SECTION 5 -->
+    <h2>۵. خط لوله پردازش داده، هوش مصنوعی آفلاین و <code>FinOps</code></h2>
+    <ol>
+      <li><strong>ورود امن فایل از <code>SMB</code>:</strong> کلاس <code>SmbPollingWatcher</code> در <code>workers/tasks_ingest.py</code> با بررسی پایداری دو مرحله‌ای <code>(size, mtime_ns)</code> و قفل خواندن فایل، از پردازش فایل‌های نیمه‌کپی‌شده جلوگیری می‌کند، سهمیه ۵ گیگابایتی هر پروژه را کنترل کرده و با <code>SHA-256</code> فایل‌های تکراری را بدون پردازش مجدد رد می‌کند.</li>
+      <li><strong><code>OCR</code> دولایه فارسی و بردارسازی <code>ONNX</code>:</strong> در <code>workers/pdf_ocr.py</code>، ابتدا متن بومی <code>PDF</code> با <code>PyMuPDF</code> استخراج می‌شود؛ اگر تعداد کاراکترهای معتبر فارسی/انگلیسی صفحه کمتر از ۵۰ باشد، صفحه با کیفیت <code>200 DPI</code> رندر شده و توسط <code>PaddleOCR ONNX</code> (<code>CPU</code>) خوانده می‌شود. صفحات با اطمینان کمتر از <code>0.65</code> در لیست <code>unreadable_pages</code> به اپراتور گزارش می‌شوند. سپس متن‌ها توسط <code>OfflineOnnxEmbedder</code> به بردارهای <code>768-D</code> نرمال‌شده (<code>L2</code>) تبدیل و در <code>pgvector</code> ذخیره می‌شوند.</li>
+      <li><strong>جریان چت، فایل <code>PDF</code> موقت و ویرایش جراحی:</strong> اندپوینت <code>POST /api/v1/projects/{code}/chat</code> ابتدا سقف بودجه پروژه را در <code>BudgetLedger</code> بررسی و رزرو می‌کند (در صورت اتمام بودجه: <code>429 PROJECT_BUDGET_EXCEEDED</code>)، سپس پاسخ ۳بخشی (اعداد محاسبه‌شده، شواهد سندی و خلاصه تحلیلی) را تولید و به‌صورت <code>SavedArtifactRecord</code> ذخیره می‌کند تا کاربر بتواند با <code>SurgicalDraftEditor</code> اصلاحات هدفمند روی آن اعمال کند. فایل‌های <code>PDF</code> موقت نشست با بررسی بایت‌های <code>%PDF-</code> پذیرفته شده و هرگز با اسناد رسمی <code>PBIRS</code> مخلوط نمی‌شوند.</li>
+      <li><strong>دفترکل <code>FinOps</code> و بازخوانی ۰-توکن:</strong> باز کردن مجدد نمودارها یا اکسل‌های ذخیره‌شده از <code>ArtifactStore</code> هیچ فراخوانی به <code>LLM</code> انجام نمی‌دهد (<code>ZERO_CALL</code>) و در گزارش <code>FinOps</code> ثبت می‌شود.</li>
+    </ol>
+
+    <!-- SECTION 6 -->
+    <h2>۶. مرجع اندپوینت‌های کلیدی <code>REST API</code></h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 12%;">متد</th>
+          <th style="width: 44%;">مسیر اندپوینت</th>
+          <th>عملکرد و سطح دسترسی</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>POST</code></td>
+          <td><code>/api/v1/auth/login</code> · <code>/logout</code> · <code>/change-password</code></td>
+          <td>ورود با کوکی <code>HttpOnly</code>، خروج و ابطال نشست <code>Redis</code>، تغییر رمز اجباری ورود اول</td>
+        </tr>
+        <tr>
+          <td><code>GET</code></td>
+          <td><code>/api/v1/auth/me</code></td>
+          <td>دریافت اطلاعات کاربر جاری، نقش مدیر، فضای فعال و فهرست پروژه‌های مجاز</td>
+        </tr>
+        <tr>
+          <td><code>POST</code></td>
+          <td><code>/api/v1/workspaces/switch</code></td>
+          <td>تغییر صریح فضای کاری فعال پروژه در نشست <code>Redis</code> (الزامی برای قرنطینه پروژه)</td>
+        </tr>
+        <tr>
+          <td><code>POST</code></td>
+          <td><code>/api/v1/projects/{code}/chat</code></td>
+          <td>گفتگو با دستیار هوشمند، قفل <code>BudgetLedger</code> و ذخیره پیش‌نویس در <code>ArtifactStore</code></td>
+        </tr>
+        <tr>
+          <td><code>POST</code></td>
+          <td><code>/api/v1/projects/{code}/chat/upload-temp-pdf</code></td>
+          <td>بارگذاری <code>PDF</code> موقت نشست (بررسی هدر <code>%PDF-</code> و سقف ۲۰ مگابایت)</td>
+        </tr>
+        <tr>
+          <td><code>POST</code></td>
+          <td><code>/api/v1/projects/{code}/artifacts/{id}/surgical-edit</code></td>
+          <td>اعمال ویرایش جراحی (<code>&lt;flux-edit&gt;</code> یا دستور فارسی) روی پیش‌نویس ذخیره‌شده</td>
+        </tr>
+        <tr>
+          <td><code>GET/POST</code></td>
+          <td><code>/api/v1/projects/{code}/ingestion/status</code> · <code>/versions/{vid}/publish</code> · <code>/rollback</code></td>
+          <td>وضعیت نسخه‌ها و صفحات ناخوانا؛ انتشار و بازگشت اتمی نسخه (محدود به <code>OPERATOR</code>/<code>MANAGER</code>/<code>Admin</code>)</td>
+        </tr>
+        <tr>
+          <td><code>GET/POST/PUT</code></td>
+          <td><code>/api/v1/admin/users</code> · <code>/{uid}/memberships</code> · <code>/finops/summary</code> · <code>/finops/budget</code></td>
+          <td>مدیریت کاربران، تخصیص نقش و ۴ حوزه <code>RLS</code>، گزارش بودجه و خروجی <code>Excel/CSV</code> (ویژه <code>System Admin</code>)</td>
+        </tr>
+        <tr>
+          <td><code>GET/POST</code></td>
+          <td><code>/api/v1/admin/ops/health</code> · <code>/backup-trigger</code> · <code>/diagnostics-bundle</code></td>
+          <td>پینگ سرویس‌ها، آمار دیسک، اجرای <code>pg_dump</code> و دانلود بسته <code>ZIP</code> عیب‌یابی سانسورشده</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- SECTION 7 -->
+    <h2 class="page-break">۷. راهنمای تصویری و نحوه کارکرد اپلیکیشن (<code>UI/UX Walkthrough</code>)</h2>
+    <p>
+      در ادامه، تصاویر واقعی ثبت‌شده از محیط در حال اجرای پورتال (<code>http://localhost:3000</code>) همراه با شرح دقیق نحوه کارکرد هر بخش ارائه شده است.
+    </p>
+
+    <h3>۷.۱. صفحه ورود به سامانه (<code>/login</code>)</h3>
+    <p>
+      کاربر نام کاربری و رمز عبور خود را وارد می‌کند. در صورت فعال بودن تغییر رمز اجباری، به <code>/change-password</code> هدایت می‌شود؛ مدیران سامانه به <code>/admin</code> و سایر کاربران به‌طور هوشمند به اولین پروژه مجاز خود (مثلاً <code>/workspace/proj_01</code> یا <code>/workspace/proj_02</code>) هدایت می‌شوند. تغییر تم روشن/تیره نیز در گوشه بالا در دسترس است.
+    </p>
+    <div class="figure">
+      <img src="screenshots/01_login.png" alt="صفحه ورود به پورتال BIM" />
+      <div class="figure-caption"><strong>شکل ۱:</strong> صفحه ورود راست‌به‌چپ فارسی (<code>/login</code>) با معرفی قابلیت‌های سامانه و فرم احراز هویت.</div>
+    </div>
+
+    <h3>۷.۲. فضای کاری پروژه، گزارش زنده <code>Power BI</code> و دستیار هوشمند (<code>/workspace/[projectCode]</code>)</h3>
+    <p>
+      صفحه اصلی مهندسی از یک نمای دوتایی (<code>SplitViewport</code>) تشکیل شده است: در سمت راست قاب گزارش زنده <code>Power BI</code> (با دکمه‌های بازخوانی، تمام‌صفحه و جابه‌جایی به «پیش‌نمایش آفلاین» برای شرایط بدون اینترنت) و در سمت چپ پنل <strong>دستیار هوشمند</strong> قرار دارد. با ارسال پرسش یا پیوست فایل <code>PDF</code> موقت، پاسخ در ۳ بخش تفکیک‌شده (اعداد محاسبه‌شده، شواهد سندی و جمع‌بندی تحلیلی) نمایش داده می‌شود و کاربر می‌تواند با دکمه <strong>«ویرایش پیش‌نویس»</strong> ویرایشگر جراحی را باز کند.
+    </p>
+    <div class="figure">
+      <img src="screenshots/02_workspace_live.png" alt="فضای کاری پروژه، گزارش Power BI و دستیار هوشمند" />
+      <div class="figure-caption"><strong>شکل ۲:</strong> فضای کاری <code>/workspace/proj_01</code> شامل گزارش تعاملی <code>Power BI</code> و پاسخ ساختاریافته ۳بخشی دستیار هوشمند.</div>
+    </div>
+
+    <h3 class="page-break">۷.۳. کنسول اپراتور پروژه (<code>/operator/[projectCode]</code>)</h3>
+    <p>
+      اپراتورهای کنترل پروژه در این صفحه صف پردازش فایل‌های <code>Inbox</code>، جدول <strong>نسخه‌های پروژه</strong> (شماره نسخه، شناسه، تاریخ برش جلالی و وضعیت <code>VALIDATED</code>/<code>PUBLISHED</code>)، جدول خطاهای اعتبارسنجی نقطه‌ای (شیت، ردیف و ستون دقیق) و لیست صفحات ناخوانای <code>OCR</code> را مشاهده می‌کنند. تا زمانی که خطای اعتبارسنجی وجود داشته باشد، دکمه <strong>«انتشار نسخه»</strong> قفل است و در صورت نیاز دکمه <strong>«بازگشت نسخه»</strong> امکان <code>Rollback</code> فوری به آخرین نسخه سالم را فراهم می‌کند.
+    </p>
+    <div class="figure">
+      <img src="screenshots/03_operator_console.png" alt="کنسول اپراتور پروژه" />
+      <div class="figure-caption"><strong>شکل ۳:</strong> کنسول اپراتور (<code>/operator/proj_01</code>) با جدول نسخه‌های پروژه، صف پردازش، خطاهای اعتبارسنجی و دکمه‌های انتشار/بازگشت اتمی.</div>
+    </div>
+
+    <h3>۷.۴. پنل مدیریت سامانه — مدیریت حساب‌ها و دسترسی‌ها (<code>/admin</code> → تب <code>حساب‌ها</code>)</h3>
+    <p>
+      این بخش صرفاً برای <code>System Admin</code> قابل دسترس است (کاربران عادی صفحه صریح «عدم دسترسی ۴۰۳» می‌بینند). مدیر سامانه می‌تواند کاربر جدید بسازد (همراه با نمایش رمز موقت یک‌بارمصرف و دکمه «کپی رمز»)، رمز عبور را بازنشانی کند، نشست کاربر را در کمتر از ۱ ثانیه قطع نماید و در فرم پایین صفحه نقش (<code>MANAGER</code>/<code>OPERATOR</code>/<code>VIEWER</code>) و ۴ حوزه <code>RLS</code> کاربر را روی هر پروژه تنظیم کند.
+    </p>
+    <div class="figure">
+      <img src="screenshots/04_admin_iam.png" alt="پنل مدیریت حساب‌ها و حوزه‌های RLS" />
+      <div class="figure-caption"><strong>شکل ۴:</strong> تب مدیریت حساب‌ها (<code>IAM</code>) شامل ساخت کاربر، جدول وضعیت کاربران، قطع آنی نشست و فرم تخصیص نقش و ۴ حوزه <code>RLS</code>.</div>
+    </div>
+
+    <h3 class="page-break">۷.۵. پنل مدیریت — داشبورد بودجه و مصرف توکن (<code>/admin</code> → تب <code>بودجه و مصرف</code>)</h3>
+    <p>
+      در این تب مدیر سامانه سقف بودجه هر پروژه را به تفکیک دوره (<code>period_key</code>) تعیین می‌کند و گزارش دقیق مصرف قطعی (بر اساس رسید <code>API</code>)، برآورد مبنا، رزرو نامعلوم شبکه (<code>HELD_UNKNOWN</code>)، درصد کاهش مصرف توکن توسط <code>Flux</code> و تعداد بازخوانی‌های ۰-توکن را مشاهده یا به فرمت <code>Excel</code> و <code>CSV</code> خروجی می‌گیرد.
+    </p>
+    <div class="figure">
+      <img src="screenshots/05_admin_finops.png" alt="داشبورد FinOps و بودجه پروژه‌ها" />
+      <div class="figure-caption"><strong>شکل ۵:</strong> داشبورد <code>FinOps</code> شامل فرم تنظیم سقف بودجه پروژه، جدول تفکیکی مصرف و دکمه‌های خروجی <code>Excel</code> و <code>CSV</code>.</div>
+    </div>
+
+    <h3>۷.۶. پنل مدیریت — عملیات وب، سلامت سرویس‌ها و بکاپ (<code>/admin</code> → تب <code>عملیات</code>)</h3>
+    <p>
+      این تب وضعیت زنده ۵ سرویس اصلی (<code>backend</code>، <code>postgres</code>، <code>redis</code>، <code>pbirs</code> و <code>speckle</code>) را با رنگ‌بندی وضعیت (سبز برای <code>UP</code>، زرد برای <code>MOCK/IN_MEMORY</code> و قرمز برای <code>DOWN</code>)، آمار مصرف دیسک سرور، جدول سهمیه ۵ گیگابایتی هر پروژه، دکمه <strong>«تهیه بکاپ»</strong> (اجرای <code>pg_dump</code>) و دانلود <strong>«بسته عیب‌یابی»</strong> (<code>ZIP</code> سانسورشده بدون هیچ رمز، کلید یا متن اسناد پروژه) را در اختیار مدیر قرار می‌دهد.
+    </p>
+    <div class="figure">
+      <img src="screenshots/06_admin_ops.png" alt="تب عملیات، سلامت سرویس‌ها و فضای دیسک" />
+      <div class="figure-caption"><strong>شکل ۶:</strong> تب عملیات (<code>Ops</code>) با نمایش وضعیت زنده سرویس‌ها، فضای کل/مصرف‌شده/آزاد دیسک و جدول سهمیه پروژه‌ها.</div>
+    </div>
+
+    <!-- SECTION 8 -->
+    <h2 class="page-break">۸. استقرار آفلاین، نگهداری (<code>DR</code>)، مجوزها و هزینه مالکیت</h2>
+    <h3>۸.۱. اسکریپت‌های چرخه عمر استقرار (<code>scripts/</code>)</h3>
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 28%;">اسکریپت</th>
+          <th>وظیفه عملیاتی</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>scripts/build-offline-bundle.sh</code></td>
+          <td>تولید بسته نصاب آفلاین <code>linux/amd64</code> (<code>.zip</code> / <code>.iso</code>) همراه با فایل‌های <code>SHA256SUMS</code> از روی <code>macOS</code>.</td>
+        </tr>
+        <tr>
+          <td><code>scripts/preflight.ps1</code> و <code>install.ps1</code></td>
+          <td>بررسی منابع سرور ویندوز، پورت <code>443</code> و <code>PBIRS</code>؛ سپس ساخت پوشه‌ها، تولید رمزهای تصادفی در <code>.env</code> و اجرای مهاجرت‌های ۱۰ پروژه.</td>
+        </tr>
+        <tr>
+          <td><code>scripts/backup.ps1</code> و <code>restore.ps1</code></td>
+          <td>تهیه <code>pg_dumpall</code> فشرده همراه با <code>manifest.json</code> و راستی‌آزمایی <code>SHA-256</code> هنگام بازیابی.</td>
+        </tr>
+        <tr>
+          <td><code>scripts/upgrade.ps1</code> و <code>rollback.ps1</code></td>
+          <td>بکاپ خودکار پیش از ارتقا، پایش ۶۰–۹۰ ثانیه‌ای <code>/api/v1/health</code> و بازگشت خودکار در صورت خطا.</td>
+        </tr>
+        <tr>
+          <td><code>scripts/uninstall.ps1</code></td>
+          <td>حذف امن در دو حالت <code>-Mode KeepData</code> (حفظ کامل داده‌ها) و <code>-Mode PurgeAll</code> (پس از تایید صریح <code>DELETE</code>).</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3>۸.۲. فهرست مؤلفه‌های متن‌باز (<code>SBOM</code>) و نبود قفل‌شدگی</h3>
+    <ul>
+      <li>تمامی کتابخانه‌های هسته با مجوزهای آزاد استاندارد (<code>Apache-2.0</code>، <code>MIT</code>، <code>PostgreSQL License</code>، <code>OFL-1.1</code>) انتخاب شده‌اند و هیچ وابستگی اجباری به سرویس‌های ابری خارجی وجود ندارد.</li>
+      <li>خروجی کامل پایگاه داده (<code>pg_dump</code>) و گزارش‌های <code>Excel/CSV</code> در هر لحظه بدون قفل‌شدگی (<code>No Vendor Lock-in</code>) در اختیار کارفرما قرار دارد.</li>
+      <li>صحت کل سامانه توسط <strong>۵۷ تست خودکار <code>pytest</code></strong> (شامل آزمون‌های پذیرش ۶گانه <code>AC1–AC6</code>، تست‌های زنده <code>PostgreSQL 16 + RLS</code> و آزمون‌های یکپارچه‌سازی) پوشش داده شده است.</li>
+    </ul>
+
+    <div class="callout warn">
+      <strong>نکته امنیتی استقرار:</strong> پیش از ورود به محیط پروداکشن، مقادیر نمونه در <code>infra/.env.example</code> باید با کلیدهای تصادفی تولیدشده توسط <code>install.ps1</code> جایگزین شوند و متغیرهای <code>APP_ENV=production</code>، <code>USE_POSTGRES_STORE=true</code> و <code>NEXT_PUBLIC_MOCK_PBI_MODE=false</code> تنظیم گردند.
+    </div>
+  </div>
+</body>
+</html>

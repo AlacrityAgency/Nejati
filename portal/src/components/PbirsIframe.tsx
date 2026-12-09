@@ -3,14 +3,24 @@
 import { useState } from "react";
 import { CubeIcon, MaximizeIcon, RefreshIcon } from "./Icons";
 
+const DEFAULT_PBI_EMBED_URL =
+  "https://app.powerbi.com/view?r=eyJrIjoiNWFjOTcxNjktODIzNy00OTlkLThjODktMWM1MGYwNzk0NzJlIiwidCI6IjlkMzA2MDc4LThlYTgtNGExZi05NDUyLWU0MzkxZDlkMWI0OSIsImMiOjF9";
+
 interface PbirsIframeProps {
   projectCode: string;
   mockMode?: boolean;
+  embedUrl?: string;
 }
 
-export function PbirsIframe({ projectCode, mockMode = false }: PbirsIframeProps) {
+export function PbirsIframe({ projectCode, mockMode = false, embedUrl }: PbirsIframeProps) {
   const [refreshKey, setRefreshKey] = useState(0);
   const [expanded, setExpanded] = useState(false);
+  const [showOfflinePreview, setShowOfflinePreview] = useState(false);
+
+  const resolvedSrc =
+    embedUrl ||
+    process.env.NEXT_PUBLIC_PBI_EMBED_URL ||
+    (mockMode ? DEFAULT_PBI_EMBED_URL : `/reports/${projectCode}/MainReport?rs:embed=true`);
 
   const containerClass = expanded
     ? "fixed inset-3 z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-surface shadow-2xl"
@@ -21,9 +31,13 @@ export function PbirsIframe({ projectCode, mockMode = false }: PbirsIframeProps)
       {/* نوار ابزار قاب گزارش */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-subtle px-4 py-2.5">
         <div className="flex items-center gap-2.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-bg px-2.5 py-0.5 text-[11px] font-semibold text-ok">
-            <span className="h-1.5 w-1.5 rounded-full bg-ok" />
-            گزارش زنده
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+              showOfflinePreview ? "bg-warn-bg text-warn" : "bg-ok-bg text-ok"
+            }`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${showOfflinePreview ? "bg-warn" : "bg-ok"}`} />
+            {showOfflinePreview ? "پیش‌نمایش آفلاین" : "گزارش زنده"}
           </span>
           <span className="text-xs font-semibold text-ink">داشبورد پروژه</span>
           <span
@@ -35,6 +49,13 @@ export function PbirsIframe({ projectCode, mockMode = false }: PbirsIframeProps)
         </div>
 
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowOfflinePreview((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink transition-colors hover:bg-elevated"
+          >
+            <span>{showOfflinePreview ? "نمایش گزارش زنده" : "پیش‌نمایش آفلاین"}</span>
+          </button>
           <button
             type="button"
             onClick={() => setRefreshKey((k) => k + 1)}
@@ -55,7 +76,7 @@ export function PbirsIframe({ projectCode, mockMode = false }: PbirsIframeProps)
       </div>
 
       {/* بدنه گزارش */}
-      {mockMode ? (
+      {showOfflinePreview ? (
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto bg-canvas p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-bold text-ink">جریان نقدینگی و کنترل پروژه ۴D / ۵D</span>
@@ -170,8 +191,9 @@ export function PbirsIframe({ projectCode, mockMode = false }: PbirsIframeProps)
         <iframe
           key={`${projectCode}-${refreshKey}`}
           title={`گزارش Power BI پروژه ${projectCode}`}
-          src={`/reports/${projectCode}/MainReport?rs:embed=true`}
-          className="h-full w-full flex-1 border-0 bg-surface"
+          src={resolvedSrc}
+          allowFullScreen
+          className="h-full min-h-[520px] w-full flex-1 border-0 bg-surface"
         />
       )}
     </div>

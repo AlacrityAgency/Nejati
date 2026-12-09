@@ -1,9 +1,16 @@
 from pathlib import Path
+
 import httpx
 import pytest
+
 from backend.app.core.config import get_settings
 from backend.app.finops.budget_ledger import reset_budget_ledger
-from backend.app.llm.adapter import IranianLLMClient, LLMProviderUnavailableError, ProviderConfig, encrypt_api_key
+from backend.app.llm.adapter import (
+    IranianLLMClient,
+    LLMProviderUnavailableError,
+    ProviderConfig,
+    encrypt_api_key,
+)
 from workers.tasks_ocr_rag import InMemoryRagStore, index_document_incremental
 
 

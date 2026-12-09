@@ -6,6 +6,7 @@ autonomous write/send actions (Plan/Act gate).
 from __future__ import annotations
 
 from typing import Any
+
 from backend.app.analytics.sql_tools import ReadOnlySqlTools
 from backend.app.rag.retriever import HybridRetriever
 from flux_core.plan_act import assert_read_only_tool

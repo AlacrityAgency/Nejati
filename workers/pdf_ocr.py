@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 ALNUM_FA_EN_RE = re.compile(r"[A-Za-z0-9\u0600-\u06FF]")
 

@@ -22,6 +22,7 @@ interface ChatMessage {
   q: string;
   attachedPdf?: string | null;
   a: StructuredAnswer;
+  draftArtifactId?: string;
   offlineResilience?: boolean;
 }
 
@@ -42,6 +43,7 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
   const [modalArtifact, setModalArtifact] = useState<ArtifactSummary | null>(null);
   const [draftOpen, setDraftOpen] = useState(false);
   const [draftBody, setDraftBody] = useState("");
+  const [draftArtifactId, setDraftArtifactId] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   async function submitQuestion(text: string) {
@@ -57,7 +59,11 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
 
     try {
       const res = await apiFetch<
-        StructuredAnswer & { offline_resilience?: boolean; temp_pdf_used?: boolean }
+        StructuredAnswer & {
+          draft_artifact_id?: string;
+          offline_resilience?: boolean;
+          temp_pdf_used?: boolean;
+        }
       >(`/api/v1/projects/${projectCode}/chat`, {
         method: "POST",
         body: JSON.stringify({
@@ -79,6 +85,7 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
               unverified_items: [],
             },
           },
+          draftArtifactId: res.draft_artifact_id,
           offlineResilience: Boolean(res.offline_resilience),
         },
       ]);
@@ -190,7 +197,7 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
             </div>
             <SurgicalDraftEditor
               projectCode={projectCode}
-              artifactId={artifacts[0]?.artifact_id || "draft_1"}
+              artifactId={draftArtifactId}
               initialBody={draftBody}
               missingPrFields={[]}
             />
@@ -246,18 +253,21 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
               ) : (
                 <div className="space-y-2">
                   <StructuredAnswerCard answer={m.a} />
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDraftBody(m.a.analytical_summary_or_draft.summary_fa);
-                        setDraftOpen(true);
-                      }}
-                      className="rounded-lg border border-brand/30 bg-brand-subtle px-2.5 py-1 text-[11px] font-semibold text-brand transition-colors hover:bg-brand hover:text-brand-on"
-                    >
-                      ویرایش پیش‌نویس
-                    </button>
-                  </div>
+                  {m.draftArtifactId && (
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDraftBody(m.a.analytical_summary_or_draft.summary_fa);
+                          setDraftArtifactId(m.draftArtifactId || "");
+                          setDraftOpen(true);
+                        }}
+                        className="rounded-lg border border-brand/30 bg-brand-subtle px-2.5 py-1 text-[11px] font-semibold text-brand transition-colors hover:bg-brand hover:text-brand-on"
+                      >
+                        ویرایش پیش‌نویس
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

@@ -5,6 +5,7 @@ Routes fast polling/validation tasks to 'fast' queue and heavy OCR/embedding to 
 from __future__ import annotations
 
 import os
+
 from celery import Celery
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")

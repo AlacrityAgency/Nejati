@@ -11,7 +11,10 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
-from backend.app.ingestion.calendar_builder import get_week_saturday, miladi_to_jalali_str
+from backend.app.ingestion.calendar_builder import (
+    get_week_saturday,
+    miladi_to_jalali_str,
+)
 
 
 @dataclass
@@ -231,7 +234,10 @@ class PostgresSqlTools:
         allowed_domains: list[str],
         ro_session_cm: Any = None,
     ) -> None:
-        from backend.app.core.db import get_project_ro_sync_session, validate_project_schema
+        from backend.app.core.db import (
+            get_project_ro_sync_session,
+            validate_project_schema,
+        )
 
         self.project_schema = validate_project_schema(project_schema)
         self.version_id = version_id

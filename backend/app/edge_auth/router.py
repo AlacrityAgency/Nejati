@@ -10,6 +10,7 @@ Called by Reverse Proxy (Caddy forward_auth / IIS ARR) before routing to PBIRS o
 from __future__ import annotations
 
 import re
+
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Response, status
 
 from backend.app.core.config import get_settings

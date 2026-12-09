@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from flux_core.budget import compute_cost_micros
@@ -57,7 +57,7 @@ class CallReceipt:
     active_flux_modules: list[str] = field(default_factory=list)
     ttft_ms: int | None = None
     total_latency_ms: int = 0
-    created_at: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+    created_at: str = field(default_factory=lambda: datetime.now(UTC).isoformat())
 
 
 class BudgetLedgerStore:

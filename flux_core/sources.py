@@ -5,8 +5,9 @@ Content-addressed SHA-256 index that rejects files containing raw secrets.
 from __future__ import annotations
 
 import hashlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
+
 from flux_core.workspace import clean_text
 
 

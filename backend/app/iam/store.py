@@ -5,9 +5,8 @@ projects, and security audit logs.
 """
 from __future__ import annotations
 
-import uuid
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 
@@ -102,7 +101,7 @@ class InMemoryIamStore:
     def revoke_membership(self, project_id: str, user_id: str) -> None:
         mem = self.memberships.get((project_id, user_id))
         if mem:
-            mem.revoked_at = datetime.now(timezone.utc).isoformat()
+            mem.revoked_at = datetime.now(UTC).isoformat()
 
     def increment_session_epoch(self, user_id: str) -> int:
         user = self.users_by_id[user_id]

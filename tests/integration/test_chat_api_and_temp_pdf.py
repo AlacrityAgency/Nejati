@@ -1,7 +1,12 @@
 from fastapi.testclient import TestClient
 
 from backend.app.core.security import hash_password
-from backend.app.iam.store import MembershipRecord, ProjectRecord, UserRecord, get_iam_store
+from backend.app.iam.store import (
+    MembershipRecord,
+    ProjectRecord,
+    UserRecord,
+    get_iam_store,
+)
 from backend.app.main import app
 
 
@@ -75,10 +80,35 @@ def test_chat_api_and_temp_pdf_quarantine():
     assert "analytical_summary_or_draft" in body
     assert body["document_evidence"][0]["doc_version_label"] == "فایل موقت نشست"
 
-    # 3. Cross-project access to proj_02 must be 403 FORBIDDEN
+    # 3. Surgical edit on returned draft_artifact_id must succeed (200)
+    draft_id = body.get("draft_artifact_id")
+    assert draft_id
+    edit = client.post(
+        f"/api/v1/projects/proj_01/artifacts/{draft_id}/surgical-edit",
+        json={"instruction_fa": "خلاصه‌تر کن", "flux_edit_patch": "خلاصه‌تر کن"},
+    )
+    assert edit.status_code == 200
+
+    # 4. Corrupt PDF without %PDF- header must return 400
+    bad_pdf = client.post(
+        "/api/v1/projects/proj_01/chat/upload-temp-pdf",
+        files={"file": ("corrupt.pdf", b"not a real pdf", "application/pdf")},
+    )
+    assert bad_pdf.status_code == 400
+
+    # 5. Cross-project access to proj_02 must be 403 FORBIDDEN
     forbidden = client.post(
         "/api/v1/projects/proj_02/chat",
         json={"query_fa": "تست دسترسی غیرمجاز"},
     )
     assert forbidden.status_code == 403
+
+    # 6. Zero budget cap blocks chat (429 PROJECT_BUDGET_EXCEEDED)
+    from backend.app.finops.budget_ledger import reset_budget_ledger
+
+    ledger = reset_budget_ledger()
+    ledger.set_budget("p1", "1405-09", 0)
+    capped = client.post("/api/v1/projects/proj_01/chat", json={"query_fa": "سوال بعد از اتمام بودجه"})
+    assert capped.status_code == 429
+    reset_budget_ledger()
 

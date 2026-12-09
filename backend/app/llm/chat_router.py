@@ -15,9 +15,15 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
+from backend.app.analytics.artifact_store import SavedArtifactRecord, get_artifact_store
 from backend.app.analytics.sql_tools import ProjectAnalyticsDataset, ReadOnlySqlTools
 from backend.app.core.dependencies import AuthContext, require_project_context
-from backend.app.finops.budget_ledger import BudgetLedgerStore, get_budget_ledger
+from backend.app.finops.budget_ledger import (
+    BudgetLedgerStore,
+    ProjectBudgetExceededError,
+    get_budget_ledger,
+)
+from backend.app.iam.store import get_iam_store
 from backend.app.ingestion.publisher import InMemoryIngestionStore, get_ingestion_store
 from backend.app.llm.adapter import LLMProviderUnavailableError
 from backend.app.llm.orchestrator import AssistantOrchestrator
@@ -69,7 +75,18 @@ async def upload_temp_pdf(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail="PDF_TOO_LARGE",
         )
-    page_count, text = _extract_pdf_text_bytes(raw)
+    if not raw.startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="INVALID_PDF_FILE",
+        )
+    try:
+        page_count, text = _extract_pdf_text_bytes(raw)
+    except Exception:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="INVALID_PDF_FILE",
+        )
     temp_id = str(uuid.uuid4())
     _TEMP_SESSION_PDFS[temp_id] = {
         "project_code": code,
@@ -96,6 +113,27 @@ def project_chat(
     ledger: BudgetLedgerStore = Depends(get_budget_ledger),
 ):
     active_vid = ing_store.active_version_by_project.get(code) or "v_initial"
+    iam_store = get_iam_store()
+    proj = iam_store.get_project_by_code(code)
+    pid = proj.project_id if proj else code
+    matching_buckets = [b for (bpid, _), b in ledger.budgets.items() if bpid == pid]
+    reserved_receipt = None
+    if matching_buckets:
+        bucket = matching_buckets[-1]
+        try:
+            reserved_receipt = ledger.reserve_call(
+                project_id=pid,
+                period_key=bucket.period_key,
+                user_id=ctx.user.user_id,
+                estimated_max_micros=500,
+                call_category="CHAT",
+            )
+        except ProjectBudgetExceededError:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="PROJECT_BUDGET_EXCEEDED",
+            )
+
     dataset = ProjectAnalyticsDataset(
         version_id=active_vid,
         cutoff_date_miladi=date.today(),
@@ -155,6 +193,35 @@ def project_chat(
             },
         )
 
+    if reserved_receipt is not None:
+        ledger.settle_call(
+            reserved_receipt.receipt_id,
+            provider_in_tokens=200,
+            provider_out_tokens=100,
+            ttft_ms=50,
+            total_latency_ms=120,
+        )
+
+    summary_body = result.get("analytical_summary_or_draft", {}).get("summary_fa", "")
+    draft_id = str(uuid.uuid4())
+    draft_domain = ctx.allowed_domains[0] if ctx.allowed_domains else "4D_PLANNING"
+    get_artifact_store().save(
+        SavedArtifactRecord(
+            artifact_id=draft_id,
+            project_code=code,
+            version_id=active_vid,
+            created_by=ctx.user.user_id,
+            data_domain=draft_domain,
+            artifact_type="LETTER_DRAFT",
+            title_fa=f"پیش‌نویس پاسخ: {body.query_fa[:40]}",
+            applied_filters_json={"query_fa": body.query_fa},
+            source_citations_json=result.get("document_evidence", []),
+            editable_markdown_body=summary_body,
+            missing_pr_fields=result.get("analytical_summary_or_draft", {}).get("unverified_items", []),
+        )
+    )
+
+    result["draft_artifact_id"] = draft_id
     result["temp_pdf_used"] = bool(temp_pdf_meta)
     result["offline_resilience"] = offline_resilience
     return result

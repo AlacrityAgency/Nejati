@@ -4,10 +4,10 @@ Append-only audit trail into core_iam_finops.security_audit_logs (never logs pas
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
-from backend.app.core.logging_redact import redact_sensitive_text
 
+from backend.app.core.logging_redact import redact_sensitive_text
 
 FORBIDDEN_AUDIT_KEYS = frozenset({"password", "temp_password", "api_key", "secret", "token"})
 
@@ -40,7 +40,7 @@ def record_audit_event(
         "project_id": project_id,
         "action_type": action_type,
         "metadata_json": sanitize_audit_metadata(metadata),
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
     }
     store.append_audit_log(entry)
     return entry

@@ -1,8 +1,8 @@
 import os
-import re
-import uuid
+
 import pytest
-from db.provision_projects import load_sql, validate_schema_name, provision_projects
+
+from db.provision_projects import load_sql, provision_projects
 
 EXPECTED_CORE_TABLES = [
     "projects",

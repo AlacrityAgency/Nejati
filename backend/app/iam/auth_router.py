@@ -7,9 +7,17 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from backend.app.core.config import get_settings
-from backend.app.core.dependencies import AuthContext, SESSION_COOKIE_NAME, get_current_auth
+from backend.app.core.dependencies import (
+    SESSION_COOKIE_NAME,
+    AuthContext,
+    get_current_auth,
+)
 from backend.app.core.redis_client import revoke_session, save_user_session
-from backend.app.core.security import generate_session_id, hash_password, verify_password
+from backend.app.core.security import (
+    generate_session_id,
+    hash_password,
+    verify_password,
+)
 from backend.app.iam.audit import record_audit_event
 from backend.app.iam.store import InMemoryIamStore, get_iam_store
 

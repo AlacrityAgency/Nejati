@@ -17,9 +17,8 @@ import shutil
 import subprocess
 import urllib.request
 import zipfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 from fastapi import APIRouter, Depends, Response
 
@@ -68,6 +67,7 @@ def _ping_postgres() -> str:
         return "IN_MEMORY"
     try:
         from sqlalchemy import text
+
         from backend.app.core.db import get_sync_engine
 
         with get_sync_engine().connect() as conn:
@@ -134,7 +134,7 @@ def ops_health(
             "free_bytes": disk.free,
         },
         "projects": projects_disk,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
 
 
@@ -144,7 +144,7 @@ def trigger_backup(
     iam_store: InMemoryIamStore = Depends(get_iam_store),
 ):
     settings = get_settings()
-    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    ts = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     backup_rel = f"Backups/{ts}"
     backup_status = "BACKUP_QUEUED"
     pg_dump_bin = shutil.which("pg_dump")
@@ -197,7 +197,7 @@ def download_diagnostics_bundle(
 ):
     scrubbed_logs = "\n".join(scrub_diagnostic_line(l) for l in _runtime_error_logs)
     metrics = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "project_count": len(iam_store.projects_by_code),
         "user_count": len(iam_store.users_by_id),
         "audit_events": len(iam_store.audit_logs),

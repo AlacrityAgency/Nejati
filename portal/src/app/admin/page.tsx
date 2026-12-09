@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import { apiFetch } from "@/lib/api-client";
 import { AdminFinOpsTab } from "@/components/AdminFinOpsTab";
 import { AdminIamTab } from "@/components/AdminIamTab";
 import { AdminOpsTab } from "@/components/AdminOpsTab";
@@ -20,6 +21,24 @@ type TabKey = "iam" | "providers" | "finops" | "ops";
 
 export default function AdminPage() {
   const [tab, setTab] = useState<TabKey>("iam");
+  const [authChecked, setAuthChecked] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [fallbackProject, setFallbackProject] = useState("proj_01");
+
+  useEffect(() => {
+    apiFetch<{ is_system_admin?: boolean; projects?: Array<{ project_code: string }> }>("/api/v1/auth/me")
+      .then((me) => {
+        setIsAdmin(Boolean(me.is_system_admin));
+        if (me.projects && me.projects.length > 0) {
+          setFallbackProject(me.projects[0].project_code);
+        }
+        setAuthChecked(true);
+      })
+      .catch(() => {
+        setIsAdmin(false);
+        setAuthChecked(true);
+      });
+  }, []);
 
   const tabs: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
     { key: "iam", label: "حساب‌ها", icon: <ShieldIcon className="h-4 w-4" /> },
@@ -49,50 +68,57 @@ export default function AdminPage() {
               <span>فضای کاری</span>
             </Link>
             <LogoutButton />
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
-                window.location.href = "/login";
-              }}
-              className="rounded-lg border border-err/30 bg-err-bg px-3 py-1.5 text-xs font-semibold text-err transition-colors hover:opacity-90"
-            >
-              خروج
-            </button>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
-        <nav
-          aria-label="بخش‌های مدیریت"
-          className="flex flex-wrap gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sm"
-        >
-          {tabs.map((t) => {
-            const active = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => setTab(t.key)}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
-                  active
-                    ? "bg-brand text-brand-on"
-                    : "bg-subtle text-ink-secondary hover:bg-elevated hover:text-ink"
-                }`}
-              >
-                {t.icon}
-                <span>{t.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+      {!authChecked ? (
+        <div className="p-8 text-center text-xs text-ink-secondary">در حال بررسی دسترسی...</div>
+      ) : !isAdmin ? (
+        <main className="mx-auto mt-16 max-w-md rounded-2xl border border-err/30 bg-surface p-6 text-center shadow-sm">
+          <h2 className="text-base font-bold text-err">عدم دسترسی (۴۰۳)</h2>
+          <p className="mt-2 text-xs text-ink-secondary">
+            دسترسی به پنل مدیریت سامانه فقط برای مدیران سامانه مجاز است.
+          </p>
+          <Link
+            href={`/workspace/${fallbackProject}`}
+            className="mt-4 inline-block rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-brand-on"
+          >
+            بازگشت به فضای کاری
+          </Link>
+        </main>
+      ) : (
+        <main className="mx-auto max-w-6xl space-y-6 p-4 sm:p-6">
+          <nav
+            aria-label="بخش‌های مدیریت"
+            className="flex flex-wrap gap-2 rounded-2xl border border-line bg-surface p-2 shadow-sm"
+          >
+            {tabs.map((t) => {
+              const active = tab === t.key;
+              return (
+                <button
+                  key={t.key}
+                  type="button"
+                  onClick={() => setTab(t.key)}
+                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                    active
+                      ? "bg-brand text-brand-on"
+                      : "bg-subtle text-ink-secondary hover:bg-elevated hover:text-ink"
+                  }`}
+                >
+                  {t.icon}
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        {tab === "iam" && <AdminIamTab />}
-        {tab === "providers" && <AdminProvidersTab />}
-        {tab === "finops" && <AdminFinOpsTab />}
-        {tab === "ops" && <AdminOpsTab />}
-      </main>
+          {tab === "iam" && <AdminIamTab />}
+          {tab === "providers" && <AdminProvidersTab />}
+          {tab === "finops" && <AdminFinOpsTab />}
+          {tab === "ops" && <AdminOpsTab />}
+        </main>
+      )}
     </div>
   );
 }

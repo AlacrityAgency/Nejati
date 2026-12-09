@@ -26,7 +26,7 @@ export function AdminIamTab() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [oneTimeModalPw, setOneTimeModalPw] = useState<string | null>(null);
   const [memberUserId, setMemberUserId] = useState("");
-  const [memberProjectId, setMemberProjectId] = useState("p1");
+  const [memberProjectId, setMemberProjectId] = useState("00000000-0000-0000-0000-000000000101");
   const [memberRole, setMemberRole] = useState<"MANAGER" | "OPERATOR" | "VIEWER">("OPERATOR");
   const [memberDomains, setMemberDomains] = useState<string[]>(ALL_DOMAINS.map((d) => d.key));
   const [memberMsg, setMemberMsg] = useState<string | null>(null);
@@ -154,6 +154,13 @@ export function AdminIamTab() {
             >
               {oneTimeModalPw}
             </code>
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard?.writeText(oneTimeModalPw)}
+              className="rounded-lg border border-brand/30 bg-brand-subtle px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand hover:text-brand-on"
+            >
+              کپی رمز
+            </button>
             <button
               type="button"
               onClick={() => setOneTimeModalPw(null)}

@@ -1,4 +1,5 @@
 import pytest
+
 from backend.app.analytics.unit_guard import (
     HeterogeneousUnitError,
     normalize_unit,

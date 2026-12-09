@@ -31,7 +31,7 @@ def update_job_progress(
     if processed_items > 0 and processed_items < total_items:
         rate = processed_items / elapsed
         eta_sec = round((total_items - processed_items) / rate, 1)
-    elif processed_items >= total_items and total_items > 0:
+    elif processed_items >= total_items > 0:
         eta_sec = 0.0
     else:
         eta_sec = None

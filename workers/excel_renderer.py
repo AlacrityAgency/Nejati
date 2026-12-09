@@ -12,6 +12,7 @@ from typing import Any
 
 import openpyxl
 from openpyxl.chart import BarChart, LineChart, Reference
+
 from flux_core.workspace import resolve_jailed_path
 
 

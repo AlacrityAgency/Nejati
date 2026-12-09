@@ -6,8 +6,9 @@ so 004_rls_policies.sql domain isolation is enforced at the database layer.
 from __future__ import annotations
 
 import json
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker

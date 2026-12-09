@@ -1,4 +1,5 @@
 from pathlib import Path
+
 from backend.app.rag.retriever import HybridRetriever
 from workers.tasks_ocr_rag import InMemoryRagStore, index_document_incremental
 

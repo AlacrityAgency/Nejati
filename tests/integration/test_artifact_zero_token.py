@@ -1,13 +1,22 @@
 import uuid
 from pathlib import Path
+
 from fastapi.testclient import TestClient
 
-from backend.app.analytics.artifact_store import SavedArtifactRecord, reset_artifact_store
+from backend.app.analytics.artifact_store import (
+    SavedArtifactRecord,
+    reset_artifact_store,
+)
 from backend.app.core.config import get_settings
 from backend.app.core.redis_client import InMemorySessionStore, set_session_store
 from backend.app.core.security import hash_password
 from backend.app.finops.budget_ledger import reset_budget_ledger
-from backend.app.iam.store import MembershipRecord, ProjectRecord, UserRecord, reset_iam_store
+from backend.app.iam.store import (
+    MembershipRecord,
+    ProjectRecord,
+    UserRecord,
+    reset_iam_store,
+)
 from backend.app.main import app
 
 

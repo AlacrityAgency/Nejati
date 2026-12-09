@@ -1,5 +1,5 @@
 from datetime import date
-import jdatetime
+
 from backend.app.ingestion.calendar_builder import (
     build_calendar_rows,
     get_week_saturday,

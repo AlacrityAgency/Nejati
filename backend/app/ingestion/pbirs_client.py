@@ -5,6 +5,7 @@ Supports live PBIRS Model.Refresh and controlled MOCK_PBI_MODE with error inject
 from __future__ import annotations
 
 import httpx
+
 from backend.app.core.config import get_settings
 
 

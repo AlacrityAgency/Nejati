@@ -9,7 +9,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from backend.app.core.dependencies import AuthContext, require_project_context
+from backend.app.core.dependencies import (
+    AuthContext,
+    require_project_context,
+    require_project_roles,
+)
 from backend.app.iam.store import InMemoryIamStore, get_iam_store
 from backend.app.ingestion.job_progress import list_project_jobs
 from backend.app.ingestion.pbirs_client import PbirsClient, PbirsRefreshError
@@ -63,7 +67,7 @@ def get_ingestion_status(
 def api_publish_version(
     code: str,
     vid: str,
-    _ctx: AuthContext = Depends(require_project_context),
+    _ctx: AuthContext = Depends(require_project_roles("OPERATOR", "MANAGER")),
     store: InMemoryIngestionStore = Depends(get_ingestion_store),
     iam_store: InMemoryIamStore = Depends(get_iam_store),
     pbirs: PbirsClient = Depends(get_pbirs_client),
@@ -85,7 +89,7 @@ def api_publish_version(
 def api_rollback_version(
     code: str,
     vid: str,
-    _ctx: AuthContext = Depends(require_project_context),
+    _ctx: AuthContext = Depends(require_project_roles("OPERATOR", "MANAGER")),
     store: InMemoryIngestionStore = Depends(get_ingestion_store),
     iam_store: InMemoryIamStore = Depends(get_iam_store),
     pbirs: PbirsClient = Depends(get_pbirs_client),

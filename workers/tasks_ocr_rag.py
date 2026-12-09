@@ -7,9 +7,10 @@ lightweight version_documents link.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from backend.app.rag.normalizer_fa import chunk_document_pages, normalize_persian
 from workers.embedder_onnx import OfflineOnnxEmbedder
@@ -49,6 +50,7 @@ class PostgresRagStore:
     def _session(self):
         if self._session_factory is None:
             from sqlalchemy.orm import sessionmaker
+
             from backend.app.core.db import get_sync_engine
 
             self._session_factory = sessionmaker(bind=get_sync_engine(), expire_on_commit=False)
@@ -56,6 +58,7 @@ class PostgresRagStore:
 
     def get_blob_by_sha(self, project_code: str, sha: str) -> dict[str, Any] | None:
         from sqlalchemy import text
+
         from backend.app.core.db import validate_project_schema
 
         schema = validate_project_schema(project_code)
@@ -86,6 +89,7 @@ class PostgresRagStore:
         chunks: list[dict[str, Any]],
     ) -> None:
         from sqlalchemy import text
+
         from backend.app.core.db import validate_project_schema
 
         schema = validate_project_schema(project_code)
@@ -129,6 +133,7 @@ class PostgresRagStore:
 
     def link_version_document(self, project_code: str, vdoc: dict[str, Any]) -> None:
         from sqlalchemy import text
+
         from backend.app.core.db import validate_project_schema
 
         schema = validate_project_schema(project_code)
@@ -158,6 +163,7 @@ class PostgresRagStore:
         self, project_code: str, version_id: str | None = None
     ) -> list[dict[str, Any]]:
         from sqlalchemy import text
+
         from backend.app.core.db import validate_project_schema
 
         schema = validate_project_schema(project_code)

@@ -1,4 +1,7 @@
-from backend.app.rag.conflict_detector import compute_canonical_key, detect_version_conflicts
+from backend.app.rag.conflict_detector import (
+    compute_canonical_key,
+    detect_version_conflicts,
+)
 
 
 def test_version_conflict_detector_flags_rev1_and_rev2():

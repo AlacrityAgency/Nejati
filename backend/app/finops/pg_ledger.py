@@ -5,8 +5,9 @@ Implements the same interface as BudgetLedgerStore & ProviderStore against core_
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import date, timedelta
-from typing import Any, Callable
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker

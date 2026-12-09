@@ -54,6 +54,7 @@ services:
       SPECKLE_INTERNAL_URL: ${SPECKLE_INTERNAL_URL}
       PROJECTS_SMB_MOUNT_PATH: /mnt/bim_projects
       ARTIFACTS_JAIL_ROOT: /mnt/bim_projects
+      USE_POSTGRES_STORE: ${USE_POSTGRES_STORE:-true}
       TIKTOKEN_CACHE_DIR: /app/flux_core/tokenizer_cache
     volumes:
       # Only Inbox/Staging/Versions/Artifacts/Backups/Diagnostics from SMB
@@ -82,9 +83,12 @@ services:
       PROJECTS_SMB_MOUNT_PATH: /mnt/bim_projects
       ARTIFACTS_JAIL_ROOT: /mnt/bim_projects
       OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD}
+      PADDLEOCR_ONNX_DIR: ${PADDLEOCR_ONNX_DIR:-/opt/models/paddleocr-onnx}
       EMBEDDING_ONNX_MODEL_PATH: ${EMBEDDING_ONNX_MODEL_PATH}
+      USE_POSTGRES_STORE: ${USE_POSTGRES_STORE:-true}
     volumes:
       - ${PROJECTS_SMB_MOUNT_PATH}:/mnt/bim_projects
+      - ${MODELS_HOST_PATH:-../models}:/opt/models:ro
     networks:
       - internal_net
     depends_on:
@@ -110,9 +114,12 @@ services:
       PROJECTS_SMB_MOUNT_PATH: /mnt/bim_projects
       ARTIFACTS_JAIL_ROOT: /mnt/bim_projects
       OCR_CONFIDENCE_THRESHOLD: ${OCR_CONFIDENCE_THRESHOLD}
+      PADDLEOCR_ONNX_DIR: ${PADDLEOCR_ONNX_DIR:-/opt/models/paddleocr-onnx}
       EMBEDDING_ONNX_MODEL_PATH: ${EMBEDDING_ONNX_MODEL_PATH}
+      USE_POSTGRES_STORE: ${USE_POSTGRES_STORE:-true}
     volumes:
       - ${PROJECTS_SMB_MOUNT_PATH}:/mnt/bim_projects
+      - ${MODELS_HOST_PATH:-../models}:/opt/models:ro
     networks:
       - internal_net
     depends_on:

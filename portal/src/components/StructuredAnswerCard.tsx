@@ -21,10 +21,20 @@ export interface StructuredAnswer {
   };
 }
 
+const METRIC_LABELS_FA: Record<string, string> = {
+  version_id: "نسخه فعال",
+  cutoff_date_jalali: "تاریخ برش",
+  delayed_4d_activities: "فعالیت‌های دارای تاخیر ۴D",
+  procurement_chain: "زنجیره تامین",
+  project_code: "کد پروژه",
+  query: "پرسش",
+};
+
 function formatMetricValue(val: unknown): string {
   if (typeof val === "number") return formatPersianNumber(val);
   if (typeof val === "boolean") return val ? "بله" : "خیر";
-  if (val === null || val === undefined) return "—";
+  if (Array.isArray(val)) return val.length === 0 ? "موردی ثبت نشده" : `${formatPersianNumber(val.length)} مورد`;
+  if (val === null || val === undefined || val === "") return "—";
   return String(val);
 }
 
@@ -48,10 +58,10 @@ export function StructuredAnswerCard({ answer }: { answer: StructuredAnswer }) {
                 key={key}
                 className="flex flex-col rounded-lg border border-line bg-surface px-2.5 py-1.5"
               >
-                <span className="truncate text-[11px] text-ink-secondary" dir="ltr">
-                  {key}
+                <span className="truncate text-[11px] text-ink-secondary">
+                  {METRIC_LABELS_FA[key] || key}
                 </span>
-                <span className="mt-0.5 font-semibold text-ink tabular-nums" dir="ltr">
+                <span className="mt-0.5 font-semibold text-ink tabular-nums">
                   {formatMetricValue(val)}
                 </span>
               </div>

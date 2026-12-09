@@ -7,6 +7,7 @@ Zero-Token Artifact Router (T6.4)
 from __future__ import annotations
 
 from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from backend.app.analytics.artifact_store import ArtifactStore, get_artifact_store

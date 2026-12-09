@@ -1,0 +1,12 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Ignore Next.js build cache, public Power BI embed token, and test dummy keys"
+paths = [
+  '''portal/\.next/''',
+  '''tests/''',
+  '''infra/\.env\.example''',
+  '''portal/src/app/workspace/\[projectCode\]/page\.tsx''',
+  '''portal/src/components/PbirsIframe\.tsx''',
+]

@@ -15,7 +15,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-
 DEFAULT_QUOTA_BYTES = 5 * 1024 * 1024 * 1024  # 5 GB
 
 

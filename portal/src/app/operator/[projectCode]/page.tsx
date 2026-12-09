@@ -133,16 +133,6 @@ export default function OperatorConsolePage({
               <span>فضای کاری</span>
             </Link>
             <LogoutButton />
-            <button
-              type="button"
-              onClick={async () => {
-                await fetch("/api/v1/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
-                window.location.href = "/login";
-              }}
-              className="rounded-lg border border-err/30 bg-err-bg px-3 py-1.5 text-xs font-semibold text-err transition-colors hover:opacity-90"
-            >
-              خروج
-            </button>
           </div>
         </div>
       </header>
@@ -180,6 +170,45 @@ export default function OperatorConsolePage({
                   </div>
                 </div>
               ))}
+            </div>
+          )}
+        </section>
+
+        {/* نسخه‌های پروژه */}
+        <section className="rounded-2xl border border-line bg-surface p-5 shadow-sm">
+          <h2 className="mb-3 text-sm font-bold text-ink">نسخه‌های پروژه</h2>
+          {versions.length === 0 ? (
+            <p className="text-xs text-ink-secondary">هنوز نسخه‌ای ثبت نشده است.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-xs">
+                <thead className="border-b border-line bg-subtle font-bold text-ink-secondary">
+                  <tr>
+                    <th className="px-3 py-2 text-start">شماره نسخه</th>
+                    <th className="px-3 py-2 text-start">شناسه</th>
+                    <th className="px-3 py-2 text-start">تاریخ برش</th>
+                    <th className="px-3 py-2 text-start">وضعیت</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {versions.map((v) => (
+                    <tr key={v.version_id} className="hover:bg-subtle">
+                      <td className="px-3 py-2 font-semibold tabular-nums">
+                        {formatPersianNumber(v.version_number)}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[11px] text-ink-secondary" dir="ltr">
+                        {v.version_id}
+                      </td>
+                      <td className="px-3 py-2 tabular-nums">{v.cutoff_date_jalali}</td>
+                      <td className="px-3 py-2">
+                        <span className="rounded-full bg-brand-subtle px-2 py-0.5 text-[11px] font-semibold text-brand">
+                          {v.publish_state}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
         </section>
@@ -224,7 +253,8 @@ export default function OperatorConsolePage({
           <button
             type="button"
             onClick={handleRollback}
-            className="inline-flex items-center gap-2 rounded-xl border border-warn/40 bg-warn-bg px-5 py-2.5 text-xs font-semibold text-warn transition-colors hover:opacity-90"
+            disabled={!activeVersionId}
+            className="inline-flex items-center gap-2 rounded-xl border border-warn/40 bg-warn-bg px-5 py-2.5 text-xs font-semibold text-warn transition-colors hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <RotateCcwIcon className="h-4 w-4" />
             <span>بازگشت نسخه</span>

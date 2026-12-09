@@ -7,8 +7,9 @@ Engineering Unit & Cutoff Date Guard (T6.2)
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Sequence
+from typing import Any
 
 UNIT_SYNONYMS: dict[str, str] = {
     "متر مکعب": "m3",

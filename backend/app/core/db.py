@@ -8,8 +8,8 @@ Zero state leaks across pooled connections after commit/rollback.
 from __future__ import annotations
 
 import re
+from collections.abc import AsyncIterator, Iterator, Sequence
 from contextlib import asynccontextmanager, contextmanager
-from typing import AsyncIterator, Iterator, Sequence
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -111,10 +111,9 @@ async def get_project_ro_session(
     registered_schemas: set[str] | None = None,
 ) -> AsyncIterator[AsyncSession]:
     AsyncSessionLocal = async_sessionmaker(bind=get_async_engine(), expire_on_commit=False)
-    async with AsyncSessionLocal() as session:
-        async with session.begin():
-            for sql, params in build_ro_scope_statements(
-                project_schema, allowed_domains, registered_schemas
-            ):
-                await session.execute(text(sql), params)
-            yield session
+    async with AsyncSessionLocal() as session, session.begin():
+        for sql, params in build_ro_scope_statements(
+            project_schema, allowed_domains, registered_schemas
+        ):
+            await session.execute(text(sql), params)
+        yield session
