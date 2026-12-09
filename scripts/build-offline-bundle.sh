@@ -43,8 +43,10 @@ if command -v xorriso >/dev/null 2>&1; then
   xorriso -as mkisofs -o "${ROOT_DIR}/dist/bim-portal-offline-amd64.iso" -J -R "${DIST_DIR}"
 elif command -v mkisofs >/dev/null 2>&1; then
   mkisofs -o "${ROOT_DIR}/dist/bim-portal-offline-amd64.iso" -J -R "${DIST_DIR}"
+elif command -v hdiutil >/dev/null 2>&1; then
+  hdiutil makehybrid -iso -joliet -default-volume-name "BIM_PORTAL_INSTALL" -o "${ROOT_DIR}/dist/bim-portal-offline-amd64.iso" "${DIST_DIR}"
 else
-  echo "Note: xorriso/mkisofs not found; ZIP bundle created at dist/bim-portal-offline-amd64.zip"
+  echo "Note: xorriso/mkisofs/hdiutil not found; ZIP bundle created at dist/bim-portal-offline-amd64.zip"
 fi
 
 echo "Offline bundle ready in ${ROOT_DIR}/dist/"
