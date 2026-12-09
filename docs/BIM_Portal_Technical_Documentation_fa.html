@@ -473,6 +473,63 @@
       <li><strong>دفترکل <code>FinOps</code> و بازخوانی ۰-توکن:</strong> باز کردن مجدد نمودارها یا اکسل‌های ذخیره‌شده از <code>ArtifactStore</code> هیچ فراخوانی به <code>LLM</code> انجام نمی‌دهد (<code>ZERO_CALL</code>) و در گزارش <code>FinOps</code> ثبت می‌شود.</li>
     </ol>
 
+    <h3>۵.۱. معماری دستیار هوشمند چت و فلسفه طراحی برای مدل‌های سبک (<code>Thin-LLM / Heavy-Deterministic</code>)</h3>
+    <p>
+      <strong>چرایی و فلسفه طراحی (<code>Why Thin-LLM</code>):</strong> در بهره‌برداری سازمانی، استفاده از مدل‌های سبک، سریع و اقتصادی (مانند <code>Gemini 2.5 Flash</code>، <code>Qwen-14B</code> یا مدل‌های اقتصادی ارائه‌دهندگان ایرانی) برای کنترل هزینه مالکیت (<code>TCO</code>)، سرعت پاسخ (<code>TTFT</code> پایین) و رعایت سقف بودجه پروژه‌ها ضروری است. با این حال، اگر فایل‌های خام مهندسی (<code>.mpp</code>، اکسل‌های چندشیته <code>5D</code> یا <code>PDF</code>های ده‌ها صفحه‌ای قرارداد) مستقیماً به یک مدل سبک داده شوند یا از مدل خواسته شود خودش جمع بزند و کد نمودار بنویسد، ۴ خطای کلاسیک رخ می‌دهد: <strong>(۱)</strong> افت دقت در کانتکست طولانی (<code>Context Rot</code>) و جا افتادن صفحات میانی، <strong>(۲)</strong> توهم عددی و عدم تطابق با داشبورد <code>Power BI</code>، <strong>(۳)</strong> جمع زدن واحدهای فیزیکی ناهمگن (مثلاً مترمکعب بتن با تن میلگرد)، و <strong>(۴)</strong> تولید <code>JSON</code> معیوب هنگام رسم نمودار و مصرف شدید توکن. راهکار مهندسی پیاده‌سازی‌شده در این پورتال، <strong>جدا کردن کامل «درک ساختار فایل، محاسبه و ترسیم» از «نگارش زبانی»</strong> است تا حتی یک مدل بسیار سبک نیز خروجی کاملاً دقیق و در تراز ممیزی مهندسی تحویل دهد.
+    </p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width: 24%;">قابلیت / مکانیزم در چت</th>
+          <th style="width: 40%;">آن‌چه در معماری سامانه پیاده‌سازی و تعبیه شده است</th>
+          <th>دلیل فنی و مزیت برای مدل‌های سبک (<code>Gemini 2.5 Flash</code> و هم‌رده‌ها)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>۱. مسیریاب قطعی قصد کاربر (<code>Pre-LLM Intent Router</code>)</td>
+          <td>تشخیص ۴ کلاس <code>NUMERIC_4D_5D</code>، <code>DOC_RAG</code>، <code>HYBRID_ACCEPTANCE</code> و <code>SURGICAL_DRAFT</code> در <code>intent_router.py</code> بدون فراخوانی مدل.</td>
+          <td>حذف مصرف توکن مسیریابی، هدایت سوالات روزمره به مدل سریع/ارزان (<code>fast_model_name</code>) و ارجاع مستقیم سوالات چندحوزه‌ای به مدل اصلی بدون اتلاف وقت دو مرحله‌ای.</td>
+        </tr>
+        <tr>
+          <td>۲. پیش‌پردازش ساختاریافته فایل‌ها بیرون از مدل (<code>CPU Pre-Indexing</code>)</td>
+          <td>تبدیل <code>.mpp</code> با <code>MPXJ</code>، اکسل ۵لایه با <code>validators.py</code>، اسناد اسکن‌شده با <code>PyMuPDF + PaddleOCR ONNX</code>، نرمال‌سازی حروف/اعداد فارسی و تکه‌بندی بندمحور (<code>chunk_document_pages</code>) همراه با تشخیص تعارض نسخه‌ها (<code>Rev1</code>/<code>Rev2</code>).</td>
+          <td>مدل سبک به‌جای فایل خام و به‌هم‌ریخته، قطعات استاندارد ۵۰۰ تا ۸۰۰ کاراکتری دارای شماره صفحه، شماره بند/ماده و جدول استخراج‌شده دریافت می‌کند.</td>
+        </tr>
+        <tr>
+          <td>۳. تحلیل فایل <code>PDF</code> موقت نشست با بازیابی صفحه‌محور</td>
+          <td>آپلود <code>PDF</code> موقت (<code>temp_session_only=true</code>) با بررسی هدر <code>%PDF-</code>، استخراج متن و جداول صفحات و انتخاب هدفمند صفحات/بندهای مرتبط با پرسش بدون اختلاط با آرشیو رسمی <code>PBIRS</code>.</td>
+          <td>جلوگیری از بریده شدن صفحات انتهایی در فایل‌های بزرگ و حفظ قرنطینه داده‌های رسمی پروژه.</td>
+        </tr>
+        <tr>
+          <td>۴. محاسبات ۱۰۰٪ قطعی و قفل علیت سروری (<code>SQL Tools</code> + <code>Server Causal Lock</code>)</td>
+          <td>استخراج اعداد <code>4D</code>، <code>5D</code>، جریان نقدینگی (<code>fn_cashflow_str_summary</code>) و زنجیره تدارکات صرفاً از توابع پارامتریک فقط‌خواندنی و علامت‌گذاری خودکار حلقه‌های فاقد مدرک با برچسب قفل‌شده <strong>«تأیید نشده»</strong> در <code>orchestrator.py</code>.</td>
+          <td>تضمین برابری ۱۰۰٪ عدد چت با داشبورد <code>Power BI</code>، حذف کامل توهم ریاضی مدل سبک و جلوگیری از نتیجه‌گیری علّی کاذب صرفاً به خاطر تشابه اسمی.</td>
+        </tr>
+        <tr>
+          <td>۵. تولید مستقل نمودار (<code>PNG</code>/<code>ECharts</code>) و اکسل ۳-شیته بدون تکیه بر مدل</td>
+          <td>ساخت نمودار در ۶ قالب مهندسی (<code>S_CURVE</code>، <code>BIM_5D_FIVE_LAYER</code>، <code>DELAY_MINI_GANTT</code>، <code>BUDGET_WATERFALL</code>، <code>PARETO</code>، <code>DUAL_AXIS_CASHFLOW</code>) با <code>Auto Top-N</code> در <code>chart_bridge.py</code>، کنترل همگنی واحدها در <code>unit_guard.py</code> و ساخت اکسل ۳-شیته (<code>داده_معتبر</code>، <code>نمودار</code>، <code>شناسنامه_مرجع</code>) در <code>excel_renderer.py</code>.</td>
+          <td>نمودار و اکسل مستقیماً از ردیف‌های دیتابیس رندر می‌شوند؛ بنابراین حتی اگر مدل زبانی کوچک باشد یا <code>API</code> آن موقتاً قطع شود، گزارش تحلیلی و نمودار بدون خطا تولید می‌شود.</td>
+        </tr>
+        <tr>
+          <td>۶. فشرده‌سازی کانتکست (<code>Flux build_pack</code> + <code>ContextSentinel</code>)</td>
+          <td>تزریق هدر قفل‌شده پروژه/نسخه/تاریخ برش/نرخ یورو و بسته‌بندی شواهد در سقف <code>1500</code> توکن ورودی.</td>
+          <td>حفظ تمرکز مدل سبک روی شواهد دقیق و کاهش چشمگیر هزینه و تاخیر هر پرسش.</td>
+        </tr>
+        <tr>
+          <td>۷. ویرایشگر جراحی پیش‌نویس (<code>SurgicalDraftEditor</code> / <code>&lt;flux-edit&gt;</code>)</td>
+          <td>ذخیره پیش‌نویس مکاتبات و درخواست خرید در <code>ArtifactStore</code> (همراه با فیلدهای ناقص <code>missing_pr_fields</code> و سلب مسئولیت حقوقی) و اعمال پچ موضعی به‌جای بازنویسی کل متن.</td>
+          <td>کاهش مصرف توکن خروجی و جلوگیری از تغییر ناخواسته بخش‌های تاییدشده نامه توسط مدل سبک.</td>
+        </tr>
+        <tr>
+          <td>۸. بازخوانی ۰-توکن (<code>Zero-Token Artifacts</code>)، قفل بودجه (<code>BudgetLedger</code>) و تاب‌آوری آفلاین</td>
+          <td>باز کردن و دانلود مجدد نمودارها/اکسل‌ها با <code>ZERO_CALL</code>، اعمال سقف بودجه مستقل هر پروژه (<code>429 PROJECT_BUDGET_EXCEEDED</code>) و ادامه کارکرد عددی/گزارشی در زمان قطعی اینترنت یا <code>API</code>.</td>
+          <td>پایداری کامل عملیاتی در کارگاه و کنترل قطعی هزینه‌های <code>API</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+
     <!-- SECTION 6 -->
     <h2>۶. مرجع اندپوینت‌های کلیدی <code>REST API</code></h2>
     <table>

@@ -53,6 +53,22 @@ class AssistantOrchestrator:
             if "PROCUREMENT" in allowed_domains
             else []
         )
+        cost_5d = (
+            self.tool_runner.run("get_5d_cost_ledger", {}, project_code, version_id, allowed_domains)
+            if "5D_COST" in allowed_domains
+            else []
+        )
+        cashflow_str = (
+            self.tool_runner.run(
+                "get_cashflow_str_summary",
+                {"euro_rate_ktmn": default_euro_rate_ktmn},
+                project_code,
+                version_id,
+                allowed_domains,
+            )
+            if "5D_COST" in allowed_domains
+            else []
+        )
 
         # 2. Gather scoped RAG evidence
         rag_hits = self.tool_runner.run(
@@ -75,17 +91,32 @@ class AssistantOrchestrator:
                 verified_items.append(link)
 
         packed_evidence, _ = build_pack(rag_hits, max_tokens=1500)
-        prompt_text = clean_text(f"{sentinel.render_header()}\n\n{packed_evidence}\n\nسؤال: {query_fa}")
+        calc_brief = (
+            f"تعداد فعالیت تاخیردار ۴D: {len(delayed_4d)} | "
+            f"ردیف‌های ۵D: {len(cost_5d)} | "
+            f"نقاط نقدینگی هفتگی: {len(cashflow_str)} | "
+            f"اقلام تدارکات: {len(proc_chain)}"
+        )
+        prompt_text = clean_text(
+            f"{sentinel.render_header()}\n\n[خلاصه عددی قطعی]: {calc_brief}\n\n{packed_evidence}\n\nسؤال: {query_fa}"
+        )
         admitted, _ = admit_context(prompt_text, max_input_tokens=6000)
 
         llm_narrative = ""
         if llm_client is not None and admitted:
-            resp = llm_client.chat_completion(
-                messages=[
+            call_kwargs: dict[str, Any] = {
+                "messages": [
                     {"role": "system", "content": sentinel.render_header()},
                     {"role": "user", "content": prompt_text},
                 ]
-            )
+            }
+            if hasattr(llm_client, "provider"):
+                call_kwargs["model_name"] = (
+                    llm_client.provider.fast_model_name
+                    if decision.model_tier == "fast"
+                    else llm_client.provider.primary_model_name
+                )
+            resp = llm_client.chat_completion(**call_kwargs)
             choices = resp.get("choices") or []
             if choices:
                 llm_narrative = choices[0].get("message", {}).get("content", "")
@@ -110,6 +141,8 @@ class AssistantOrchestrator:
                 "cutoff_date_jalali": cutoff_date_jalali,
                 "delayed_4d_activities": delayed_4d,
                 "procurement_chain": proc_chain,
+                "cost_5d_summary": cost_5d[:12],
+                "cashflow_str_summary": cashflow_str[:12],
             },
             "document_evidence": [
                 {

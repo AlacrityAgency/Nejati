@@ -112,3 +112,36 @@ def test_chat_api_and_temp_pdf_quarantine():
     assert capped.status_code == 429
     reset_budget_ledger()
 
+
+def test_multipage_temp_pdf_retrieves_matching_late_page():
+    import fitz
+
+    _setup_user_and_projects()
+    client = TestClient(app)
+    assert client.post("/api/v1/auth/login", json={"username": "pm_user", "password": "Pass1234!"}).status_code == 200
+
+    doc = fitz.open()
+    for i in range(1, 5):
+        p = doc.new_page()
+        p.insert_text((50, 50), f"General construction progress notes page {i}.")
+    p5 = doc.new_page()
+    p5.insert_text((50, 50), "Clause 14.2 Rebar procurement delivery penalty and steel delay.")
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    up = client.post(
+        "/api/v1/projects/proj_01/chat/upload-temp-pdf",
+        files={"file": ("contract_5p.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert up.status_code == 200
+    assert up.json()["page_count"] == 5
+    temp_id = up.json()["temp_pdf_id"]
+
+    chat = client.post(
+        "/api/v1/projects/proj_01/chat",
+        json={"query_fa": "Rebar procurement penalty Clause 14.2", "temp_pdf_id": temp_id},
+    )
+    assert chat.status_code == 200
+    evs = chat.json()["document_evidence"]
+    assert any(ev["page_number"] == 5 for ev in evs)
+

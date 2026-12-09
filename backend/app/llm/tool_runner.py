@@ -13,7 +13,7 @@ from flux_core.plan_act import assert_read_only_tool
 
 
 class ToolRunner:
-    def __init__(self, sql_tools: ReadOnlySqlTools, retriever: HybridRetriever) -> None:
+    def __init__(self, sql_tools: Any, retriever: HybridRetriever) -> None:
         self.sql_tools = sql_tools
         self.retriever = retriever
 

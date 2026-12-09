@@ -26,6 +26,8 @@ const METRIC_LABELS_FA: Record<string, string> = {
   cutoff_date_jalali: "تاریخ برش",
   delayed_4d_activities: "فعالیت‌های دارای تاخیر ۴D",
   procurement_chain: "زنجیره تامین",
+  cost_5d_summary: "خلاصه هزینه ۵D",
+  cashflow_str_summary: "جریان نقدینگی هفتگی (CASH FLOW-STR)",
   project_code: "کد پروژه",
   query: "پرسش",
 };

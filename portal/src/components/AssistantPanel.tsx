@@ -23,6 +23,8 @@ interface ChatMessage {
   attachedPdf?: string | null;
   a: StructuredAnswer;
   draftArtifactId?: string;
+  chartArtifactId?: string;
+  chartTitleFa?: string;
   offlineResilience?: boolean;
 }
 
@@ -61,6 +63,8 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
       const res = await apiFetch<
         StructuredAnswer & {
           draft_artifact_id?: string;
+          chart_artifact_id?: string;
+          chart_title_fa?: string;
           offline_resilience?: boolean;
           temp_pdf_used?: boolean;
         }
@@ -86,6 +90,8 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
             },
           },
           draftArtifactId: res.draft_artifact_id,
+          chartArtifactId: res.chart_artifact_id,
+          chartTitleFa: res.chart_title_fa,
           offlineResilience: Boolean(res.offline_resilience),
         },
       ]);
@@ -253,19 +259,44 @@ export function AssistantPanel({ projectCode, artifacts }: AssistantPanelProps) 
               ) : (
                 <div className="space-y-2">
                   <StructuredAnswerCard answer={m.a} />
-                  {m.draftArtifactId && (
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDraftBody(m.a.analytical_summary_or_draft.summary_fa);
-                          setDraftArtifactId(m.draftArtifactId || "");
-                          setDraftOpen(true);
-                        }}
-                        className="rounded-lg border border-brand/30 bg-brand-subtle px-2.5 py-1 text-[11px] font-semibold text-brand transition-colors hover:bg-brand hover:text-brand-on"
-                      >
-                        ویرایش پیش‌نویس
-                      </button>
+                  {(m.draftArtifactId || m.chartArtifactId) && (
+                    <div className="flex flex-wrap justify-end gap-2">
+                      {m.chartArtifactId && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setModalArtifact({
+                                artifact_id: m.chartArtifactId || "",
+                                artifact_type: "CHART_BUNDLE",
+                                title_fa: m.chartTitleFa || "نمودار تحلیلی پروژه",
+                              })
+                            }
+                            className="rounded-lg border border-teal/30 bg-teal-bg px-2.5 py-1 text-[11px] font-semibold text-teal transition-colors hover:opacity-90"
+                          >
+                            مشاهده نمودار
+                          </button>
+                          <a
+                            href={`/api/v1/projects/${projectCode}/artifacts/${m.chartArtifactId}/download?type=xlsx`}
+                            className="rounded-lg border border-ok/30 bg-ok-bg px-2.5 py-1 text-[11px] font-semibold text-ok transition-colors hover:opacity-90"
+                          >
+                            دانلود اکسل ۳-شیته
+                          </a>
+                        </>
+                      )}
+                      {m.draftArtifactId && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDraftBody(m.a.analytical_summary_or_draft.summary_fa);
+                            setDraftArtifactId(m.draftArtifactId || "");
+                            setDraftOpen(true);
+                          }}
+                          className="rounded-lg border border-brand/30 bg-brand-subtle px-2.5 py-1 text-[11px] font-semibold text-brand transition-colors hover:bg-brand hover:text-brand-on"
+                        >
+                          ویرایش پیش‌نویس
+                        </button>
+                      )}
                     </div>
                   )}
                 </div>
