@@ -29,6 +29,7 @@ def _default_session_factory() -> sessionmaker[Session]:
 class PostgresBudgetLedger:
     def __init__(self, session_factory: Callable[[], Session] | None = None) -> None:
         self._session_factory = session_factory
+        self._reserved_by_receipt: dict[str, int] = {}
 
     def _session(self) -> Session:
         if self._session_factory is None:
@@ -201,6 +202,7 @@ class PostgresBudgetLedger:
                     "mods": list(active_flux_modules or []),
                 },
             )
+        self._reserved_by_receipt[rid] = estimated_max_micros
         return CallReceipt(
             receipt_id=rid,
             project_id=project_id,
@@ -227,8 +229,10 @@ class PostgresBudgetLedger:
         provider_out_tokens: int,
         ttft_ms: int,
         total_latency_ms: int,
-        reserved_micros: int = 0,
+        reserved_micros: int | None = None,
     ) -> CallReceipt:
+        tracked = self._reserved_by_receipt.pop(receipt_id, 0)
+        res_amt = reserved_micros if reserved_micros is not None else tracked
         with self._session() as s, s.begin():
             row = s.execute(
                 text(
@@ -253,7 +257,7 @@ class PostgresBudgetLedger:
                     "WHERE project_id = :pid AND period_key = :pkey"
                 ),
                 {
-                    "res": reserved_micros,
+                    "res": max(0, res_amt),
                     "cost": actual_cost,
                     "pid": str(row.project_id),
                     "pkey": row.period_key,
@@ -282,8 +286,10 @@ class PostgresBudgetLedger:
         self,
         receipt_id: str,
         total_latency_ms: int = 25000,
-        reserved_micros: int = 0,
+        reserved_micros: int | None = None,
     ) -> CallReceipt:
+        tracked = self._reserved_by_receipt.pop(receipt_id, 0)
+        res_amt = reserved_micros if reserved_micros is not None else tracked
         with self._session() as s, s.begin():
             row = s.execute(
                 text(
@@ -301,7 +307,7 @@ class PostgresBudgetLedger:
                     "unknown_micros = unknown_micros + :res, updated_at = NOW() "
                     "WHERE project_id = :pid AND period_key = :pkey"
                 ),
-                {"res": reserved_micros, "pid": str(row.project_id), "pkey": row.period_key},
+                {"res": max(0, res_amt), "pid": str(row.project_id), "pkey": row.period_key},
             )
             updated = s.execute(
                 text(
@@ -312,6 +318,33 @@ class PostgresBudgetLedger:
                 {"lat": total_latency_ms, "rid": receipt_id},
             ).fetchone()
             return self._row_to_receipt(updated)
+
+    def release_reservation(
+        self,
+        project_id: str,
+        period_key: str,
+        reserved_micros: int,
+        receipt_id: str | None = None,
+    ) -> None:
+        with self._session() as s, s.begin():
+            s.execute(
+                text(
+                    "UPDATE core_iam_finops.flux_project_budgets "
+                    "SET reserved_micros = GREATEST(0, reserved_micros - :res), updated_at = NOW() "
+                    "WHERE project_id = :pid AND period_key = :pkey"
+                ),
+                {"res": max(0, reserved_micros), "pid": project_id, "pkey": period_key},
+            )
+            if receipt_id:
+                self._reserved_by_receipt.pop(receipt_id, None)
+                s.execute(
+                    text(
+                        "UPDATE core_iam_finops.flux_call_receipts "
+                        "SET settlement_status = 'RECONCILED', settled_cost_micros = 0 "
+                        "WHERE receipt_id = :rid AND settlement_status = 'RESERVED'"
+                    ),
+                    {"rid": receipt_id},
+                )
 
     def record_zero_call(
         self,

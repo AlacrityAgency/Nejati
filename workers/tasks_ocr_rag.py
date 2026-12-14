@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.rag.normalizer_fa import chunk_document_pages, normalize_persian
+from workers.celery_app import celery_app
 from workers.embedder_onnx import OfflineOnnxEmbedder
 from workers.pdf_ocr import extract_pdf_dual_layer
 from workers.tasks_ingest import compute_sha256
@@ -32,6 +33,8 @@ class InMemoryRagStore:
         blobs_by_id = {b["doc_blob_id"]: b for b in self.blobs_by_sha.values()}
         out: list[dict[str, Any]] = []
         for vd in self.version_docs:
+            if vd.get("project_code") and vd.get("project_code") != project_code:
+                continue
             if version_id and vd.get("version_id") != version_id:
                 continue
             blob = blobs_by_id.get(vd.get("doc_blob_id", ""))
@@ -39,6 +42,20 @@ class InMemoryRagStore:
             if pages:
                 out.append({"file_name": vd["file_name"], "pages": pages})
         return out
+
+    def count_indexed_docs(self, project_code: str, version_id: str | None = None) -> int:
+        matched = [
+            vd
+            for vd in self.version_docs
+            if not vd.get("is_deleted_in_version")
+            and (
+                vd.get("project_code") == project_code
+                or (version_id is not None and vd.get("version_id") == version_id)
+            )
+        ]
+        if version_id is not None:
+            matched = [vd for vd in matched if vd.get("version_id") == version_id]
+        return len(matched)
 
 
 class PostgresRagStore:
@@ -118,7 +135,7 @@ class PostgresRagStore:
                     text(
                         f"INSERT INTO {schema}.document_chunks "
                         "(chunk_id, doc_blob_id, page_number, clause_or_section_ref, "
-                        "chunk_text_clean, tokens_fts, embedding_vec) "
+                        "chunk_text_clean, tsv_persian, embedding_vec) "
                         "VALUES (:cid, :bid, :pg, :cref, :txt, to_tsvector('simple', :txt), CAST(:vec AS vector))"
                     ),
                     {
@@ -179,6 +196,26 @@ class PostgresRagStore:
                 {"vid": version_id},
             ).fetchall()
             return [{"file_name": r.file_name, "pages": list(r.unreadable_pages)} for r in rows]
+
+    def count_indexed_docs(self, project_code: str, version_id: str | None = None) -> int:
+        from sqlalchemy import text
+
+        from backend.app.core.db import validate_project_schema
+
+        schema = validate_project_schema(project_code)
+        try:
+            with self._session() as s:
+                row = s.execute(
+                    text(
+                        f"SELECT COUNT(*) AS cnt FROM {schema}.version_documents "
+                        "WHERE is_deleted_in_version = FALSE "
+                        "AND (:vid IS NULL OR version_id = :vid)"
+                    ),
+                    {"vid": version_id},
+                ).fetchone()
+                return int(row.cnt) if row else 0
+        except Exception:
+            return 0
 
 
 _rag_store: Any = None
@@ -269,6 +306,7 @@ def index_document_incremental(
 
     vdoc = {
         "version_doc_id": str(uuid.uuid4()),
+        "project_code": project_code,
         "version_id": version_id,
         "doc_blob_id": doc_blob_id,
         "data_domain": data_domain,
@@ -284,3 +322,24 @@ def index_document_incremental(
     else:
         store.version_docs.append(vdoc)
     return {"version_doc": vdoc, "reused_blob": reused}
+
+
+@celery_app.task(name="workers.tasks_ocr_rag.index_document_task")
+def index_document_task(
+    project_code: str,
+    version_id: str,
+    file_path_str: str,
+    doc_canonical_key: str,
+    doc_version_label: str = "Rev1",
+    data_domain: str = "CONTRACTS_DOCS",
+) -> dict[str, Any]:
+    store = get_rag_store()
+    return index_document_incremental(
+        store=store,
+        version_id=version_id,
+        file_path=Path(file_path_str),
+        doc_canonical_key=doc_canonical_key,
+        doc_version_label=doc_version_label,
+        data_domain=data_domain,
+        project_code=project_code,
+    )

@@ -8,9 +8,11 @@ and degrades gracefully when LLM provider is offline or budget cap is reached.
 """
 from __future__ import annotations
 
+import json
 import os
+import time
 import uuid
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -32,24 +34,207 @@ from backend.app.finops.budget_ledger import (
 from backend.app.finops.provider_admin_router import get_provider_store
 from backend.app.iam.store import get_iam_store
 from backend.app.ingestion.publisher import InMemoryIngestionStore, get_ingestion_store
-from backend.app.llm.adapter import IranianLLMClient, LLMProviderUnavailableError
+from backend.app.llm.adapter import IranianLLMClient
+from backend.app.llm.intent_router import route_intent
 from backend.app.llm.orchestrator import AssistantOrchestrator
 from backend.app.llm.tool_runner import ToolRunner
 from backend.app.rag.normalizer_fa import TextChunk, chunk_document_pages, normalize_persian
 from backend.app.rag.retriever import HybridRetriever
-from workers.tasks_ocr_rag import InMemoryRagStore
+from flux_core.retrieval import count_tokens_offline
+from workers.tasks_ocr_rag import get_rag_store
 
 router = APIRouter(prefix="/api/v1/projects/{code}/chat", tags=["chat"])
 
 # Session-scoped temporary PDF text cache (never mixed into official PBIRS/Inbox versions)
 _TEMP_SESSION_PDFS: dict[str, dict[str, Any]] = {}
-_RAG_STORE = InMemoryRagStore()
+_RAG_STORE = get_rag_store()
+# Per-project, per-user chat history cache: keyed by (project_code, user_id)
+_CHAT_HISTORY: dict[tuple[str, str], list[dict[str, Any]]] = {}
 
 
 class ChatRequest(BaseModel):
     query_fa: str = Field(..., min_length=1, max_length=4000)
     temp_pdf_id: str | None = None
-    euro_rate_ktmn: float = 75.0
+    euro_rate_ktmn: float | None = None
+
+
+def _as_uuid_or_none(val: str | None) -> str | None:
+    if not val:
+        return None
+    try:
+        return str(uuid.UUID(str(val)))
+    except (ValueError, TypeError):
+        return None
+
+
+def _load_pg_version_params(project_code: str, version_id: str) -> tuple[str | None, float | None]:
+    vid_uuid = _as_uuid_or_none(version_id)
+    if not vid_uuid:
+        return None, None
+    from sqlalchemy import text
+    from sqlalchemy.orm import sessionmaker
+
+    from backend.app.core.db import get_sync_engine, validate_project_schema
+
+    schema = validate_project_schema(project_code)
+    SessionLocal = sessionmaker(bind=get_sync_engine(), expire_on_commit=False)
+    with SessionLocal() as s:
+        row = s.execute(
+            text(
+                f"SELECT cutoff_date_jalali, default_euro_rate_ktmn "
+                f"FROM {schema}.data_versions WHERE version_id = CAST(:vid AS uuid)"
+            ),
+            {"vid": vid_uuid},
+        ).fetchone()
+        if not row:
+            return None, None
+        return (
+            str(row.cutoff_date_jalali) if row.cutoff_date_jalali else None,
+            float(row.default_euro_rate_ktmn) if row.default_euro_rate_ktmn is not None else None,
+        )
+
+
+def _persist_chat_turn_pg(
+    project_code: str,
+    user_id: str,
+    version_id: str,
+    user_payload: dict[str, Any],
+    assistant_payload: dict[str, Any],
+    receipt_id: str | None,
+    artifact_ids: list[str],
+) -> None:
+    uid_uuid = _as_uuid_or_none(user_id)
+    if not uid_uuid:
+        return
+    from sqlalchemy import text
+    from sqlalchemy.orm import sessionmaker
+
+    from backend.app.core.db import get_sync_engine, validate_project_schema
+
+    schema = validate_project_schema(project_code)
+    vid_uuid = _as_uuid_or_none(version_id)
+    rid_uuid = _as_uuid_or_none(receipt_id)
+    valid_art_ids = [a for a in (_as_uuid_or_none(aid) for aid in artifact_ids) if a]
+
+    SessionLocal = sessionmaker(bind=get_sync_engine(), expire_on_commit=False)
+    with SessionLocal() as s, s.begin():
+        sess_row = s.execute(
+            text(
+                f"SELECT session_id FROM {schema}.chat_sessions "
+                "WHERE user_id = CAST(:uid AS uuid) ORDER BY updated_at DESC LIMIT 1"
+            ),
+            {"uid": uid_uuid},
+        ).fetchone()
+        if sess_row:
+            session_id = str(sess_row.session_id)
+            s.execute(
+                text(
+                    f"UPDATE {schema}.chat_sessions SET updated_at = NOW() "
+                    "WHERE session_id = CAST(:sid AS uuid)"
+                ),
+                {"sid": session_id},
+            )
+        else:
+            session_id = str(uuid.uuid4())
+            title = str(user_payload.get("query_fa") or "گفتگو")[:190]
+            s.execute(
+                text(
+                    f"INSERT INTO {schema}.chat_sessions (session_id, user_id, title_fa) "
+                    "VALUES (CAST(:sid AS uuid), CAST(:uid AS uuid), :title)"
+                ),
+                {"sid": session_id, "uid": uid_uuid, "title": title},
+            )
+
+        s.execute(
+            text(
+                f"INSERT INTO {schema}.chat_messages "
+                "(message_id, session_id, version_id, role, content_structured_json, receipt_id, artifact_ids) "
+                "VALUES (CAST(:mid AS uuid), CAST(:sid AS uuid), CAST(:vid AS uuid), 'USER', "
+                "CAST(:body AS jsonb), NULL, '{}')"
+            ),
+            {
+                "mid": str(uuid.uuid4()),
+                "sid": session_id,
+                "vid": vid_uuid,
+                "body": json.dumps(user_payload, ensure_ascii=False),
+            },
+        )
+        s.execute(
+            text(
+                f"INSERT INTO {schema}.chat_messages "
+                "(message_id, session_id, version_id, role, content_structured_json, receipt_id, artifact_ids) "
+                "VALUES (CAST(:mid AS uuid), CAST(:sid AS uuid), CAST(:vid AS uuid), 'ASSISTANT', "
+                "CAST(:body AS jsonb), CAST(:rid AS uuid), CAST(:aids AS uuid[]))"
+            ),
+            {
+                "mid": str(uuid.uuid4()),
+                "sid": session_id,
+                "vid": vid_uuid,
+                "body": json.dumps(assistant_payload, ensure_ascii=False),
+                "rid": rid_uuid,
+                "aids": valid_art_ids,
+            },
+        )
+
+
+def _load_chat_history_pg(project_code: str, user_id: str) -> list[dict[str, Any]]:
+    uid_uuid = _as_uuid_or_none(user_id)
+    if not uid_uuid:
+        return []
+    from sqlalchemy import text
+    from sqlalchemy.orm import sessionmaker
+
+    from backend.app.core.db import get_sync_engine, validate_project_schema
+
+    schema = validate_project_schema(project_code)
+    SessionLocal = sessionmaker(bind=get_sync_engine(), expire_on_commit=False)
+    with SessionLocal() as s:
+        rows = s.execute(
+            text(
+                f"SELECT m.message_id, m.role, m.version_id, m.content_structured_json, "
+                f"m.artifact_ids, m.created_at "
+                f"FROM {schema}.chat_messages m "
+                f"JOIN {schema}.chat_sessions s ON s.session_id = m.session_id "
+                "WHERE s.user_id = CAST(:uid AS uuid) "
+                "ORDER BY m.created_at ASC"
+            ),
+            {"uid": uid_uuid},
+        ).fetchall()
+        items: list[dict[str, Any]] = []
+        for r in rows:
+            content = dict(r.content_structured_json or {})
+            items.append(
+                {
+                    "message_id": str(r.message_id),
+                    "role": r.role,
+                    "version_id": str(r.version_id) if r.version_id else None,
+                    "content": content,
+                    "query_fa": content.get("query_fa"),
+                    "summary_fa": (content.get("analytical_summary_or_draft") or {}).get("summary_fa"),
+                    "draft_artifact_id": content.get("draft_artifact_id"),
+                    "artifact_ids": [str(a) for a in (r.artifact_ids or [])],
+                    "created_at": r.created_at.isoformat() if r.created_at else "",
+                }
+            )
+        return items
+
+
+def _clear_chat_history_pg(project_code: str, user_id: str) -> None:
+    uid_uuid = _as_uuid_or_none(user_id)
+    if not uid_uuid:
+        return
+    from sqlalchemy import text
+    from sqlalchemy.orm import sessionmaker
+
+    from backend.app.core.db import get_sync_engine, validate_project_schema
+
+    schema = validate_project_schema(project_code)
+    SessionLocal = sessionmaker(bind=get_sync_engine(), expire_on_commit=False)
+    with SessionLocal() as s, s.begin():
+        s.execute(
+            text(f"DELETE FROM {schema}.chat_sessions WHERE user_id = CAST(:uid AS uuid)"),
+            {"uid": uid_uuid},
+        )
 
 
 def _tables_to_markdown(page: Any) -> str:
@@ -163,6 +348,30 @@ async def upload_temp_pdf(
     }
 
 
+@router.get("/history")
+def get_chat_history(
+    code: str,
+    ctx: AuthContext = Depends(require_project_context),
+):
+    settings = get_settings()
+    if settings.use_postgres_store:
+        items = _load_chat_history_pg(code, ctx.user.user_id)
+    else:
+        items = list(_CHAT_HISTORY.get((code, ctx.user.user_id), []))
+    return {"project_code": code, "items": items}
+
+
+@router.delete("/history")
+def clear_chat_history(
+    code: str,
+    ctx: AuthContext = Depends(require_project_context),
+):
+    _CHAT_HISTORY.pop((code, ctx.user.user_id), None)
+    if get_settings().use_postgres_store:
+        _clear_chat_history_pg(code, ctx.user.user_id)
+    return {"status": "CLEARED"}
+
+
 @router.post("")
 def project_chat(
     code: str,
@@ -171,14 +380,46 @@ def project_chat(
     ing_store: InMemoryIngestionStore = Depends(get_ingestion_store),
     ledger: BudgetLedgerStore = Depends(get_budget_ledger),
 ):
+    t_start = time.perf_counter()
     active_vid = ing_store.active_version_by_project.get(code) or "v_initial"
+    active_ver = ing_store.get_version(active_vid) if active_vid else None
+    settings = get_settings()
+
+    pg_cutoff, pg_euro = (
+        _load_pg_version_params(code, active_vid)
+        if settings.use_postgres_store
+        else (None, None)
+    )
+    cutoff_jalali = (
+        (active_ver.cutoff_date_jalali if active_ver and active_ver.cutoff_date_jalali else None)
+        or pg_cutoff
+        or "1405-09-15"
+    )
+    default_euro = float(
+        getattr(active_ver, "default_euro_rate_ktmn", None) or pg_euro or 75.0
+    )
+    resolved_euro = float(body.euro_rate_ktmn) if body.euro_rate_ktmn is not None else default_euro
+
     iam_store = get_iam_store()
     proj = iam_store.get_project_by_code(code)
     pid = proj.project_id if proj else code
+    active_provider = get_provider_store().get_active()
+    decision = route_intent(body.query_fa)
+
     matching_buckets = [b for (bpid, _), b in ledger.budgets.items() if bpid == pid]
     reserved_receipt = None
     if matching_buckets:
         bucket = matching_buckets[-1]
+        raw_est = max(1, count_tokens_offline(body.query_fa))
+        model_name = (
+            (
+                active_provider.fast_model_name
+                if decision.model_tier == "fast"
+                else active_provider.primary_model_name
+            )
+            if active_provider is not None
+            else "offline"
+        )
         try:
             reserved_receipt = ledger.reserve_call(
                 project_id=pid,
@@ -186,6 +427,12 @@ def project_chat(
                 user_id=ctx.user.user_id,
                 estimated_max_micros=500,
                 call_category="CHAT",
+                provider_code=active_provider.provider_code if active_provider else "offline",
+                model_name=model_name,
+                rate_in_micros_per_1k=active_provider.rate_in_micros_per_1k if active_provider else 1000,
+                rate_out_micros_per_1k=active_provider.rate_out_micros_per_1k if active_provider else 2000,
+                raw_baseline_in_local=raw_est,
+                flux_rendered_in_local=raw_est,
             )
         except ProjectBudgetExceededError:
             raise HTTPException(
@@ -194,12 +441,11 @@ def project_chat(
             )
 
     allowed_domains = ctx.allowed_domains or ["4D_PLANNING", "5D_COST", "PROCUREMENT", "CONTRACTS_DOCS"]
-    settings = get_settings()
     dataset = ProjectAnalyticsDataset(
         version_id=active_vid,
         cutoff_date_miladi=date.today(),
-        cutoff_date_jalali="1405-09-15",
-        default_euro_rate_ktmn=body.euro_rate_ktmn,
+        cutoff_date_jalali=cutoff_jalali,
+        default_euro_rate_ktmn=resolved_euro,
     )
     if (
         not settings.use_postgres_store
@@ -263,15 +509,55 @@ def project_chat(
                 "paid_amount_mrls": 2910.0,
             },
         }
+        dataset.procurement_items = {
+            "PR-301": {
+                "procurement_item_id": "PR-301",
+                "item_title_fa": "میلگرد آرماتور آجدار A3 سایز ۲۲ (زون A)",
+                "required_qty": 120.0,
+                "unit_name": "تن",
+                "delivery_status": "OVERDUE",
+            },
+            "PR-302": {
+                "procurement_item_id": "PR-302",
+                "item_title_fa": "اتصالات پیچ‌ومهره‌ای پرمقاومت گرید ۱۰.۹",
+                "required_qty": 18.5,
+                "unit_name": "تن",
+                "delivery_status": "PENDING_SHIPMENT",
+            },
+        }
+        dataset.procurement_activity_links = [
+            {"procurement_item_id": "PR-301", "activity_uid": "ACT-101", "is_verified": True},
+            {"procurement_item_id": "PR-302", "activity_uid": "ACT-204", "is_verified": False},
+        ]
+        dataset.activity_boq_links = [
+            {"activity_uid": "ACT-101", "boq_row_code": "BOQ-01", "allocation_ratio": 1.0, "is_verified": True},
+            {"activity_uid": "ACT-204", "boq_row_code": "BOQ-02", "allocation_ratio": 1.0, "is_verified": False},
+        ]
+        dataset.version_documents = {
+            "DOC-ADD-03": {
+                "version_doc_id": "DOC-ADD-03",
+                "file_name": "Contract_Addendum_03.pdf",
+                "doc_version_label": "Addendum-03",
+            },
+        }
+        dataset.procurement_evidence_links = [
+            {
+                "procurement_item_id": "PR-301",
+                "version_doc_id": "DOC-ADD-03",
+                "page_number": 1,
+                "clause_ref": "ماده ۵",
+                "is_verified": True,
+            },
+        ]
     sql_tools: Any = (
         PostgresSqlTools(code, active_vid, allowed_domains)
         if settings.use_postgres_store
         else ReadOnlySqlTools(dataset)
     )
-    retriever = HybridRetriever(_RAG_STORE)
+    rag_store = get_rag_store()
+    retriever = HybridRetriever(rag_store)
     orchestrator = AssistantOrchestrator(ToolRunner(sql_tools, retriever))
 
-    active_provider = get_provider_store().get_active()
     llm_client = (
         IranianLLMClient(active_provider, settings.provider_key_enc_secret)
         if active_provider is not None
@@ -284,6 +570,13 @@ def project_chat(
     if body.temp_pdf_id:
         meta = _TEMP_SESSION_PDFS.get(body.temp_pdf_id)
         if not meta or meta["project_code"] != code or meta["user_id"] != ctx.user.user_id:
+            if reserved_receipt is not None:
+                ledger.release_reservation(
+                    pid,
+                    reserved_receipt.period_key,
+                    reserved_receipt.reserved_micros,
+                    receipt_id=reserved_receipt.receipt_id,
+                )
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="TEMP_PDF_NOT_FOUND",
@@ -301,27 +594,20 @@ def project_chat(
         elif meta["text"]:
             effective_query = f"{body.query_fa}\n\n[محتوای فایل موقت نشست ({meta['file_name']})]:\n{meta['text'][:2000]}"
 
-    offline_resilience = False
-    try:
-        result = orchestrator.handle_query(
-            project_code=code,
-            version_id=active_vid,
-            cutoff_date_jalali=dataset.cutoff_date_jalali,
-            default_euro_rate_ktmn=body.euro_rate_ktmn,
-            allowed_domains=allowed_domains,
-            query_fa=effective_query,
-            llm_client=llm_client,
-        )
-    except LLMProviderUnavailableError:
-        offline_resilience = True
-        result = {
-            "calculated_numbers": {"project_code": code, "version_id": active_vid},
-            "document_evidence": [],
-            "analytical_summary_or_draft": {
-                "summary_fa": "سرویس هوش مصنوعی موقتاً در دسترس نیست؛ گزارش‌های PBIRS و خروجی‌های ذخیره‌شده فعال هستند.",
-                "unverified_items": [],
-            },
-        }
+    result = orchestrator.handle_query(
+        project_code=code,
+        version_id=active_vid,
+        cutoff_date_jalali=dataset.cutoff_date_jalali,
+        default_euro_rate_ktmn=resolved_euro,
+        allowed_domains=allowed_domains,
+        query_fa=effective_query,
+        llm_client=llm_client,
+    )
+    offline_resilience = bool(result.get("offline_resilience", False))
+    llm_status = str(
+        result.get("llm_status")
+        or ("OFFLINE_RESILIENCE" if offline_resilience else ("OFFLINE_NO_PROVIDER" if llm_client is None else "LIVE_OK"))
+    )
 
     if temp_pdf_meta:
         if top_temp_chunks:
@@ -352,18 +638,60 @@ def project_chat(
                 },
             )
 
-    if reserved_receipt is not None:
-        ledger.settle_call(
-            reserved_receipt.receipt_id,
-            provider_in_tokens=200,
-            provider_out_tokens=100,
-            ttft_ms=50,
-            total_latency_ms=120,
-        )
+    usage = result.pop("usage", None)
+    telemetry = result.pop("_telemetry", None) or {}
+    ttft_ms = int(telemetry.get("ttft_ms", 0))
+    total_latency_ms = int(telemetry.get("total_latency_ms") or int((time.perf_counter() - t_start) * 1000))
 
+    if offline_resilience or llm_client is None:
+        tokens_in, tokens_out = 0, 0
+        if reserved_receipt is not None:
+            ledger.release_reservation(
+                pid,
+                reserved_receipt.period_key,
+                reserved_receipt.reserved_micros,
+                receipt_id=reserved_receipt.receipt_id,
+            )
+    elif isinstance(usage, dict) and (
+        usage.get("prompt_tokens") is not None or usage.get("completion_tokens") is not None
+    ):
+        tokens_in = int(usage.get("prompt_tokens") or 0)
+        tokens_out = int(usage.get("completion_tokens") or 0)
+        if reserved_receipt is not None:
+            ledger.settle_call(
+                reserved_receipt.receipt_id,
+                provider_in_tokens=tokens_in,
+                provider_out_tokens=tokens_out,
+                ttft_ms=ttft_ms,
+                total_latency_ms=total_latency_ms,
+                reserved_micros=reserved_receipt.reserved_micros,
+            )
+    else:
+        tokens_in, tokens_out = 0, 0
+        if reserved_receipt is not None:
+            ledger.mark_unknown(
+                reserved_receipt.receipt_id,
+                total_latency_ms=total_latency_ms,
+                reserved_micros=reserved_receipt.reserved_micros,
+            )
+
+    pr_draft = result.get("purchase_req_draft")
     summary_body = result.get("analytical_summary_or_draft", {}).get("summary_fa", "")
+    if pr_draft:
+        draft_artifact_type = "PURCHASE_REQ_DRAFT"
+        draft_body = pr_draft["markdown_body"]
+        draft_title = f"پیش‌نویس درخواست خرید: {str(pr_draft.get('item_title_fa') or body.query_fa)[:40]}"
+        real_missing_pr = list(result.get("missing_pr_fields") or pr_draft.get("missing_pr_fields") or [])
+        draft_domain = "PROCUREMENT" if "PROCUREMENT" in allowed_domains else (allowed_domains[0] if allowed_domains else "4D_PLANNING")
+    else:
+        draft_artifact_type = "LETTER_DRAFT"
+        draft_body = summary_body
+        draft_title = f"پیش‌نویس پاسخ: {body.query_fa[:40]}"
+        real_missing_pr = list(result.get("analytical_summary_or_draft", {}).get("unverified_items", []))
+        draft_domain = allowed_domains[0] if allowed_domains else "4D_PLANNING"
+
     draft_id = str(uuid.uuid4())
-    draft_domain = ctx.allowed_domains[0] if ctx.allowed_domains else "4D_PLANNING"
+    citations = list(result.get("document_evidence", []))
     get_artifact_store().save(
         SavedArtifactRecord(
             artifact_id=draft_id,
@@ -371,16 +699,21 @@ def project_chat(
             version_id=active_vid,
             created_by=ctx.user.user_id,
             data_domain=draft_domain,
-            artifact_type="LETTER_DRAFT",
-            title_fa=f"پیش‌نویس پاسخ: {body.query_fa[:40]}",
+            artifact_type=draft_artifact_type,
+            title_fa=draft_title,
             applied_filters_json={"query_fa": body.query_fa},
-            source_citations_json=result.get("document_evidence", []),
-            editable_markdown_body=summary_body,
-            missing_pr_fields=result.get("analytical_summary_or_draft", {}).get("unverified_items", []),
+            source_citations_json=citations,
+            editable_markdown_body=draft_body,
+            missing_pr_fields=real_missing_pr,
         )
     )
 
     result["draft_artifact_id"] = draft_id
+    result["draft_artifact_type"] = draft_artifact_type
+    result["missing_pr_fields"] = real_missing_pr
+    result["source_citations"] = citations
+
+    artifact_ids_for_msg = [draft_id]
     if wants_chart_or_excel(body.query_fa):
         chart_info = build_chat_chart_bundle(
             project_code=code,
@@ -392,7 +725,57 @@ def project_chat(
             calculated_numbers=result.get("calculated_numbers") or {},
         )
         result.update(chart_info)
+        if chart_info.get("chart_artifact_id"):
+            artifact_ids_for_msg.append(chart_info["chart_artifact_id"])
 
     result["temp_pdf_used"] = bool(temp_pdf_meta)
     result["offline_resilience"] = offline_resilience
+    result["llm_status"] = llm_status
+    result["ttft_ms"] = ttft_ms
+    result["total_latency_ms"] = total_latency_ms
+    result["model_tier"] = result.get("model_tier", decision.model_tier)
+    result["tokens_in"] = tokens_in
+    result["tokens_out"] = tokens_out
+
+    now_iso = datetime.now(UTC).isoformat()
+    user_payload = {
+        "query_fa": body.query_fa,
+        "temp_pdf_used": bool(temp_pdf_meta),
+        "euro_rate_ktmn": resolved_euro,
+    }
+    if settings.use_postgres_store:
+        _persist_chat_turn_pg(
+            project_code=code,
+            user_id=ctx.user.user_id,
+            version_id=active_vid,
+            user_payload=user_payload,
+            assistant_payload=result,
+            receipt_id=reserved_receipt.receipt_id if reserved_receipt else None,
+            artifact_ids=artifact_ids_for_msg,
+        )
+    else:
+        hist = _CHAT_HISTORY.setdefault((code, ctx.user.user_id), [])
+        hist.append(
+            {
+                "message_id": str(uuid.uuid4()),
+                "role": "USER",
+                "version_id": active_vid,
+                "content": user_payload,
+                "query_fa": body.query_fa,
+                "created_at": now_iso,
+            }
+        )
+        hist.append(
+            {
+                "message_id": str(uuid.uuid4()),
+                "role": "ASSISTANT",
+                "version_id": active_vid,
+                "content": dict(result),
+                "summary_fa": summary_body,
+                "draft_artifact_id": draft_id,
+                "artifact_ids": artifact_ids_for_msg,
+                "created_at": now_iso,
+            }
+        )
+
     return result

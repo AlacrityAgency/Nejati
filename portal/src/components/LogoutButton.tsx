@@ -1,27 +1,37 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Button } from "@/components/ui/Primitives";
 import { apiFetch } from "@/lib/api-client";
 
 export function LogoutButton() {
   const router = useRouter();
+  const [loading, setLoading] = useState(false);
 
   async function handleLogout() {
+    if (loading) return;
+    setLoading(true);
     try {
       await apiFetch("/api/v1/auth/logout", { method: "POST" });
     } catch {
       // Redirect even if session already expired
+    } finally {
+      setLoading(false);
     }
     router.push("/login");
   }
 
   return (
-    <button
+    <Button
       type="button"
+      variant="secondary"
+      size="sm"
+      loading={loading}
       onClick={() => void handleLogout()}
-      className="rounded-lg border border-err/30 bg-err-bg px-2.5 py-1.5 text-xs font-medium text-err transition-colors hover:opacity-90"
+      className="hover:border-err/30 hover:bg-err-bg hover:text-err"
     >
-      خروج
-    </button>
+      {loading ? "در حال خروج..." : "خروج"}
+    </Button>
   );
 }

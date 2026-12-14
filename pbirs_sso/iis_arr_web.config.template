@@ -1,9 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- IIS ARR Reverse Proxy Template (T8.3) for Windows Server 2022 -->
+<!--
+  IIS ARR Reverse Proxy Template (T8.3) for Windows Server 2022
+  =============================================================================
+  SECURITY & EDGE AUTH ARCHITECTURE GUIDANCE:
+  1. RECOMMENDED PRODUCTION TOPOLOGY (Caddy on :443):
+     Use Caddy (pbirs_sso/Caddyfile.template) on port 443. Caddy natively runs
+     `forward_auth` against FastAPI `/internal/auth/verify`, strips client
+     `X-BIM-*` headers, and forwards HMAC-signed headers to PBIRS (:8080).
+     Bind PBIRS (:8080) and Speckle (:3001) to loopback/internal Docker bridge
+     ONLY and block external TCP 8080/3001/8000 in Windows Defender Firewall.
+
+  2. IF USING IIS + ARR ON PORT 443 INSTEAD OF CADDY:
+     IIS URL Rewrite alone does NOT perform HTTP forward_auth subrequests.
+     To keep the contractor/security boundary airtight:
+       - Option A (Recommended with IIS): Route `/reports/*`, `/reportserver/*`,
+         and `/speckle/*` through the local Caddy `forward_auth` listener
+         (e.g. Caddy bound on 127.0.0.1:8443/8088) instead of directly to :8080.
+       - Option B (Native IIS Edge Auth HttpModule): Install a custom IIS
+         managed HttpModule running in `BeginRequest` (after header stripping)
+         that calls `http://127.0.0.1:8000/internal/auth/verify` with the
+         `bim_sid` cookie + `X-Forwarded-Uri`, aborts with 401/403 on failure,
+         and populates server variables `HTTP_X_BIM_USER`, `HTTP_X_BIM_TS`,
+         `HTTP_X_BIM_SIG`, and `HTTP_X_BIM_DOMAINS` before URL Rewrite runs.
+     Without Option A or B, Rule `BlockUnauthenticatedProtectedRoutes` below
+     denies all direct `/reports/*`, `/reportserver/*`, and `/speckle/*`
+     requests with HTTP 401 so unauthenticated traffic NEVER reaches PBIRS.
+
+  3. ALLOWED SERVER VARIABLES (must be registered in IIS URL Rewrite):
+     HTTP_X_BIM_USER, HTTP_X_BIM_TS, HTTP_X_BIM_SIG, HTTP_X_BIM_DOMAINS
+  =============================================================================
+-->
 <configuration>
   <system.webServer>
     <rewrite>
       <rules>
+        <!-- Step 1: Always strip any client-supplied X-BIM-* headers at the edge -->
         <rule name="StripExternalXBimHeaders" stopProcessing="false">
           <match url=".*" />
           <serverVariables>
@@ -14,14 +45,49 @@
           </serverVariables>
           <action type="None" />
         </rule>
+
+        <!-- Step 2: Block direct unauthenticated access to PBIRS / Speckle routes.
+             After StripExternalXBimHeaders clears client headers, HTTP_X_BIM_SIG
+             and HTTP_X_BIM_USER will only be non-empty if a trusted local Edge
+             Auth IIS HttpModule (or upstream Caddy forward_auth) verified the
+             session via /internal/auth/verify and injected signed headers. -->
+        <rule name="BlockUnauthenticatedProtectedRoutes" stopProcessing="true">
+          <match url="^(reports|reportserver|speckle)(?:/(.*))?$" />
+          <conditions logicalGrouping="MatchAny">
+            <add input="{HTTP_COOKIE}" pattern="bim_sid=" negate="true" />
+            <add input="{HTTP_X_BIM_USER}" pattern="^$" />
+            <add input="{HTTP_X_BIM_TS}" pattern="^$" />
+            <add input="{HTTP_X_BIM_SIG}" pattern="^$" />
+          </conditions>
+          <action type="CustomResponse"
+                  statusCode="401"
+                  statusReason="Unauthorized"
+                  statusDescription="Edge Auth verification required. Route via Caddy forward_auth or install the IIS Edge Auth HttpModule." />
+        </rule>
+
+        <!-- Step 3: Backend FastAPI -->
         <rule name="ProxyApi" stopProcessing="true">
           <match url="^api/(.*)" />
           <action type="Rewrite" url="http://127.0.0.1:8000/api/{R:1}" />
         </rule>
+
+        <!-- Step 4: Protected PBIRS Portal & ReportServer (only reached if Edge Auth verified) -->
         <rule name="ProxyReports" stopProcessing="true">
           <match url="^reports/(.*)" />
           <action type="Rewrite" url="http://127.0.0.1:8080/reports/{R:1}" />
         </rule>
+        <rule name="ProxyReportServer" stopProcessing="true">
+          <match url="^reportserver/(.*)" />
+          <action type="Rewrite" url="http://127.0.0.1:8080/reportserver/{R:1}" />
+        </rule>
+
+        <!-- Step 5: Protected Self-Hosted Speckle (only reached if Edge Auth verified) -->
+        <rule name="ProxySpeckle" stopProcessing="true">
+          <match url="^speckle/(.*)" />
+          <action type="Rewrite" url="http://127.0.0.1:3001/{R:1}" />
+        </rule>
+
+        <!-- Step 6: Next.js Portal -->
         <rule name="ProxyPortal" stopProcessing="true">
           <match url="(.*)" />
           <action type="Rewrite" url="http://127.0.0.1:3000/{R:1}" />
@@ -31,7 +97,7 @@
     <httpProtocol>
       <customHeaders>
         <add name="X-Frame-Options" value="SAMEORIGIN" />
-        <add name="Content-Security-Policy" value="frame-ancestors 'self';" />
+        <add name="Content-Security-Policy" value="default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob:; frame-ancestors 'self';" />
       </customHeaders>
     </httpProtocol>
   </system.webServer>

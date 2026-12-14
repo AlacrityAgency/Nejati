@@ -68,11 +68,16 @@ def get_artifact(
         "artifact_id": rec.artifact_id,
         "artifact_type": rec.artifact_type,
         "title_fa": rec.title_fa,
+        "version_id": rec.version_id,
+        "data_domain": rec.data_domain,
         "applied_filters_json": rec.applied_filters_json,
         "source_citations_json": rec.source_citations_json,
-        "echarts_spec_json": rec.echarts_spec_json,
-        "editable_markdown_body": rec.editable_markdown_body,
         "missing_pr_fields": rec.missing_pr_fields,
+        "editable_markdown_body": rec.editable_markdown_body,
+        "echarts_spec_json": rec.echarts_spec_json,
+        "has_png": bool(rec.png_jailed_path),
+        "has_xlsx": bool(rec.xlsx_jailed_path),
+        "created_at": rec.created_at,
         "zero_token_cached": True,
     }
 

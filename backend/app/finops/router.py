@@ -7,14 +7,16 @@ Strictly separates SETTLED (قطعی - رسید API) from HELD_UNKNOWN (تراک
 """
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
 from backend.app.core.dependencies import AuthContext, require_system_admin
 from backend.app.finops.budget_ledger import BudgetLedgerStore, get_budget_ledger
 from backend.app.finops.export_xlsx import export_finops_csv, export_finops_xlsx
+from backend.app.finops.provider_admin_router import get_provider_store
 from backend.app.iam.audit import record_audit_event
 from backend.app.iam.store import InMemoryIamStore, get_iam_store
 
@@ -27,11 +29,28 @@ class UpdateBudgetRequest(BaseModel):
     cap_micros: int = Field(..., ge=0)
 
 
+def _parse_optional_date(raw: str | None) -> date | None:
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw.strip()[:10])
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="INVALID_DATE_FILTER",
+        ) from exc
+
+
 def compute_finops_summary(
     ledger: BudgetLedgerStore,
     project_id: str | None = None,
     period_key: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
 ) -> list[dict[str, Any]]:
+    f_date = _parse_optional_date(from_date)
+    t_date = _parse_optional_date(to_date)
+
     # Group by (project_id, period_key)
     keys = sorted(
         {
@@ -42,13 +61,32 @@ def compute_finops_summary(
         }
     )
 
+    active_provider = get_provider_store().get_active()
+    all_receipts = list(ledger.receipts.values())
+
     rows: list[dict[str, Any]] = []
     for pid, pkey in keys:
         bucket = ledger.budgets[(pid, pkey)]
         recs = [
-            r for r in ledger.receipts.values()
+            r for r in all_receipts
             if r.project_id == pid and r.period_key == pkey
         ]
+        if f_date or t_date:
+            filtered_recs = []
+            for r in recs:
+                if not r.created_at:
+                    continue
+                try:
+                    r_date = date.fromisoformat(str(r.created_at)[:10])
+                except ValueError:
+                    continue
+                if f_date and r_date < f_date:
+                    continue
+                if t_date and r_date > t_date:
+                    continue
+                filtered_recs.append(r)
+            recs = filtered_recs
+
         settled = [r for r in recs if r.settlement_status == "SETTLED"]
         held_unknown = [r for r in recs if r.settlement_status == "HELD_UNKNOWN"]
         zero_calls = [r for r in recs if r.settlement_status == "ZERO_CALL"]
@@ -72,12 +110,39 @@ def compute_finops_summary(
         )
         saved_artifact_tokens_total = sum(r.saved_artifact_tokens for r in zero_calls)
 
+        spent_val = sum_settled_micros if (f_date or t_date) else bucket.spent_micros
+        remaining_cap = max(
+            0,
+            bucket.cap_micros - (bucket.spent_micros + bucket.reserved_micros + bucket.unknown_micros),
+        )
+        if active_provider is not None:
+            rate_in = int(active_provider.rate_in_micros_per_1k)
+            rate_out = int(active_provider.rate_out_micros_per_1k)
+        elif settled:
+            rate_in = int(settled[-1].rate_in_micros_per_1k)
+            rate_out = int(settled[-1].rate_out_micros_per_1k)
+        else:
+            rate_in = 1000
+            rate_out = 2000
+
+        if settled and held_unknown:
+            cost_basis_label = "قطعی - رسید API (همراه با تراکنش نامعلوم)"
+        elif settled:
+            cost_basis_label = "قطعی - رسید API"
+        elif held_unknown:
+            cost_basis_label = "نامعلوم - در انتظار تطبیق"
+        else:
+            cost_basis_label = "بدون تماس پولی"
+
         rows.append(
             {
                 "project_id": pid,
                 "period_key": pkey,
                 "cap_micros": bucket.cap_micros,
-                "spent_micros_settled": bucket.spent_micros,
+                "remaining_cap_micros": remaining_cap,
+                "spent_micros_settled": spent_val,
+                "spent_micros": spent_val,
+                "estimated_cost_micros": sum_base_micros,
                 "reserved_micros": bucket.reserved_micros,
                 "held_unknown_micros": bucket.unknown_micros,
                 "held_unknown_count": len(held_unknown),
@@ -88,10 +153,14 @@ def compute_finops_summary(
                 "input_reduction_pct": input_reduction_pct,
                 "cost_reduction_pct": cost_reduction_pct,
                 "saved_artifact_tokens_zero_call": saved_artifact_tokens_total,
+                "calls_total": len(recs),
                 "calls_chat": sum(1 for r in recs if r.call_category == "CHAT"),
                 "calls_paid_indexing": sum(1 for r in recs if r.call_category == "PAID_INDEXING"),
                 "calls_retry_escalation": sum(1 for r in recs if r.call_category == "RETRY_ESCALATION"),
                 "calls_zero_token_artifact_open": len(zero_calls),
+                "cost_basis_label": cost_basis_label,
+                "tariff_rate_in_micros_per_1k": rate_in,
+                "tariff_rate_out_micros_per_1k": rate_out,
             }
         )
     return rows
@@ -101,10 +170,12 @@ def compute_finops_summary(
 def get_finops_summary(
     project_id: str | None = Query(default=None),
     period_key: str | None = Query(default=None),
+    from_date: str | None = Query(default=None),
+    to_date: str | None = Query(default=None),
     _admin: AuthContext = Depends(require_system_admin),
     ledger: BudgetLedgerStore = Depends(get_budget_ledger),
 ):
-    return {"items": compute_finops_summary(ledger, project_id, period_key)}
+    return {"items": compute_finops_summary(ledger, project_id, period_key, from_date, to_date)}
 
 
 @router.put("/budget")
@@ -135,10 +206,12 @@ def export_finops(
     format: str = Query(default="xlsx", pattern="^(xlsx|csv)$"),
     project_id: str | None = Query(default=None),
     period_key: str | None = Query(default=None),
+    from_date: str | None = Query(default=None),
+    to_date: str | None = Query(default=None),
     _admin: AuthContext = Depends(require_system_admin),
     ledger: BudgetLedgerStore = Depends(get_budget_ledger),
 ):
-    rows = compute_finops_summary(ledger, project_id, period_key)
+    rows = compute_finops_summary(ledger, project_id, period_key, from_date, to_date)
     if format == "csv":
         content = export_finops_csv(rows)
         return Response(

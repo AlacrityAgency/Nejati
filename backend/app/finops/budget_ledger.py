@@ -136,6 +136,7 @@ class BudgetLedgerStore:
         provider_out_tokens: int,
         ttft_ms: int,
         total_latency_ms: int,
+        reserved_micros: int | None = None,
     ) -> CallReceipt:
         with self._lock:
             rec = self.receipts[receipt_id]
@@ -146,9 +147,11 @@ class BudgetLedgerStore:
                 rec.rate_in_micros_per_1k,
                 rec.rate_out_micros_per_1k,
             )
-            bucket.reserved_micros = max(0, bucket.reserved_micros - rec.reserved_micros)
+            res_amt = reserved_micros if reserved_micros is not None else rec.reserved_micros
+            bucket.reserved_micros = max(0, bucket.reserved_micros - res_amt)
             bucket.spent_micros += actual_cost
 
+            rec.reserved_micros = 0
             rec.settlement_status = "SETTLED"
             rec.provider_input_tokens = provider_in_tokens
             rec.provider_output_tokens = provider_out_tokens
@@ -157,7 +160,12 @@ class BudgetLedgerStore:
             rec.total_latency_ms = total_latency_ms
             return rec
 
-    def mark_unknown(self, receipt_id: str, total_latency_ms: int = 25000) -> CallReceipt:
+    def mark_unknown(
+        self,
+        receipt_id: str,
+        total_latency_ms: int = 25000,
+        reserved_micros: int | None = None,
+    ) -> CallReceipt:
         """
         On network timeout/error without provider usage receipt:
         moves reserved_micros -> unknown_micros and marks HELD_UNKNOWN so budget
@@ -166,11 +174,31 @@ class BudgetLedgerStore:
         with self._lock:
             rec = self.receipts[receipt_id]
             bucket = self.budgets[(rec.project_id, rec.period_key)]
-            bucket.reserved_micros = max(0, bucket.reserved_micros - rec.reserved_micros)
-            bucket.unknown_micros += rec.reserved_micros
+            res_amt = reserved_micros if reserved_micros is not None else rec.reserved_micros
+            bucket.reserved_micros = max(0, bucket.reserved_micros - res_amt)
+            bucket.unknown_micros += res_amt
+            rec.reserved_micros = 0
             rec.settlement_status = "HELD_UNKNOWN"
             rec.total_latency_ms = total_latency_ms
             return rec
+
+    def release_reservation(
+        self,
+        project_id: str,
+        period_key: str,
+        reserved_micros: int,
+        receipt_id: str | None = None,
+    ) -> None:
+        """Release reserved micros when no live LLM call was executed (0 micros charged)."""
+        with self._lock:
+            bucket = self.budgets.get((project_id, period_key))
+            if bucket:
+                bucket.reserved_micros = max(0, bucket.reserved_micros - max(0, reserved_micros))
+            if receipt_id and receipt_id in self.receipts:
+                rec = self.receipts[receipt_id]
+                rec.reserved_micros = 0
+                rec.settlement_status = "RECONCILED"
+                rec.settled_cost_micros = 0
 
     def record_zero_call(
         self,

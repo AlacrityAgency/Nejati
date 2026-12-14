@@ -103,6 +103,7 @@ CREATE TABLE IF NOT EXISTS core_iam_finops.flux_call_receipts (
     provider_output_tokens  INT NULL,
     rate_in_micros_per_1k   BIGINT NOT NULL,
     rate_out_micros_per_1k  BIGINT NOT NULL,
+    reserved_micros         BIGINT NOT NULL DEFAULT 0,
     settled_cost_micros     BIGINT NULL,
     baseline_equiv_micros   BIGINT NOT NULL DEFAULT 0,
     active_flux_modules     TEXT[] NOT NULL DEFAULT '{}',

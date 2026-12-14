@@ -77,7 +77,7 @@ class IranianLLMClient:
         if tools:
             payload["tools"] = tools
 
-        timeout = httpx.Timeout(connect=5.0, read=25.0, write=10.0, pool=5.0)
+        timeout = httpx.Timeout(connect=8.0, read=35.0, write=10.0, pool=8.0)
         t0 = time.perf_counter()
         try:
             with httpx.Client(timeout=timeout, transport=self._transport) as client:

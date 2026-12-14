@@ -26,21 +26,30 @@ function applyScheme(stored: "light" | "dark" | null) {
   if (meta) {
     meta.setAttribute("content", stored ?? "light dark");
   }
+  const root = document.documentElement;
   if (stored) {
-    document.documentElement.dataset.theme = stored;
+    root.dataset.theme = stored;
   } else {
-    delete document.documentElement.dataset.theme;
+    delete root.dataset.theme;
   }
+  const resolved = stored ?? getSystemScheme();
+  root.classList.toggle("dark", resolved === "dark");
 }
 
 export function ThemeToggle() {
+  const [mounted, setMounted] = useState(false);
   const [rendered, setRendered] = useState<ResolvedScheme>("light");
 
   useEffect(() => {
+    setMounted(true);
     setRendered(getRenderedScheme());
 
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
-    const sync = () => setRendered(getRenderedScheme());
+    const sync = () => {
+      const next = getRenderedScheme();
+      setRendered(next);
+      document.documentElement.classList.toggle("dark", next === "dark");
+    };
     const onStorage = (e: StorageEvent) => {
       if (e.key === "color-scheme") {
         const val = e.newValue === "light" || e.newValue === "dark" ? e.newValue : null;
@@ -74,6 +83,15 @@ export function ThemeToggle() {
     setRendered(target);
   }
 
+  if (!mounted) {
+    return (
+      <span
+        aria-hidden="true"
+        className="inline-flex h-8 w-[72px] items-center justify-center rounded-lg border border-line bg-surface/60"
+      />
+    );
+  }
+
   const isDark = rendered === "dark";
 
   return (
@@ -81,9 +99,21 @@ export function ThemeToggle() {
       type="button"
       onClick={handleToggle}
       aria-label={isDark ? "تغییر به تم روشن" : "تغییر به تم تیره"}
-      className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-subtle px-2.5 py-1.5 text-xs font-medium text-ink transition-colors hover:border-line-strong hover:bg-elevated"
+      aria-pressed={isDark}
+      className="group relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 text-xs font-medium text-ink-secondary shadow-sm transition-all duration-150 hover:border-line-strong hover:bg-subtle hover:text-ink active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ai/50 focus-visible:ring-offset-2 focus-visible:ring-offset-canvas"
     >
-      {isDark ? <SunIcon className="h-3.5 w-3.5 text-warn" /> : <MoonIcon className="h-3.5 w-3.5 text-brand" />}
+      <span className="relative flex h-3.5 w-3.5 items-center justify-center overflow-hidden">
+        <SunIcon
+          className={`h-3.5 w-3.5 text-warn transition-all duration-200 ${
+            isDark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-0 opacity-0 absolute"
+          }`}
+        />
+        <MoonIcon
+          className={`h-3.5 w-3.5 text-ai transition-all duration-200 ${
+            isDark ? "rotate-90 scale-0 opacity-0 absolute" : "rotate-0 scale-100 opacity-100"
+          }`}
+        />
+      </span>
       <span>{isDark ? "روشن" : "تیره"}</span>
     </button>
   );

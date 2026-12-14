@@ -33,6 +33,7 @@ class ProjectRecord:
     active_version_id: str | None = None
     speckle_project_id: str | None = None
     is_active: bool = True
+    input_quota_bytes: int = 5 * 1024**3
 
 
 @dataclass
@@ -117,8 +118,42 @@ class InMemoryIamStore:
         user = self.users_by_id[user_id]
         user.is_active = False
 
+    def enable_user(self, user_id: str) -> None:
+        user = self.users_by_id[user_id]
+        user.is_active = True
+
+    def revoke_user_sessions(self, user_id: str) -> int:
+        from backend.app.core.redis_client import revoke_all_user_sessions
+
+        self.increment_session_epoch(user_id)
+        return revoke_all_user_sessions(user_id)
+
     def append_audit_log(self, entry: dict[str, Any]) -> None:
         self.audit_logs.append(entry)
+
+    def list_audit_logs(self, action_code: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        from backend.app.iam.audit import sanitize_audit_metadata
+
+        items = self.audit_logs
+        if action_code:
+            items = [e for e in items if e.get("action_type") == action_code]
+        result: list[dict[str, Any]] = []
+        for entry in reversed(items):
+            meta = entry.get("metadata_json") if "metadata_json" in entry else entry.get("metadata")
+            result.append(
+                {
+                    "log_id": entry.get("log_id"),
+                    "actor_user_id": entry.get("actor_user_id"),
+                    "target_user_id": entry.get("target_user_id"),
+                    "project_id": entry.get("project_id"),
+                    "action_type": entry.get("action_type"),
+                    "metadata": sanitize_audit_metadata(meta if isinstance(meta, dict) else {}),
+                    "created_at": entry.get("created_at"),
+                }
+            )
+            if limit > 0 and len(result) >= limit:
+                break
+        return result
 
 
 _default_iam_store: Any = None

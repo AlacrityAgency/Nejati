@@ -6,7 +6,22 @@ from __future__ import annotations
 
 import os
 
-from celery import Celery
+try:
+    from celery import Celery
+except ImportError:  # pragma: no cover - fallback when celery is not installed
+    class _FallbackConf(dict):
+        def update(self, *args, **kwargs) -> None:
+            super().update(*args, **kwargs)
+
+    class Celery:  # type: ignore[no-redef]
+        def __init__(self, *_args, **_kwargs) -> None:
+            self.conf = _FallbackConf()
+
+        def task(self, *_args, **_kwargs):
+            def _decorator(fn):
+                return fn
+
+            return _decorator
 
 REDIS_URL = os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0")
 
@@ -17,6 +32,7 @@ celery_app = Celery(
 )
 
 celery_app.conf.update(
+    imports=("workers.tasks_ingest", "workers.tasks_ocr_rag"),
     task_serializer="json",
     result_serializer="json",
     accept_content=["json"],

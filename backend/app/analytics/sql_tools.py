@@ -102,6 +102,8 @@ class ReadOnlySqlTools:
                 continue
             if cat04 and act.get("cat04_work_package") != cat04:
                 continue
+            if cutoff_date and act.get("planned_start") and act["planned_start"] > cutoff_date:
+                continue
             results.append(
                 {
                     "activity_uid": act["activity_uid"],
@@ -159,6 +161,8 @@ class ReadOnlySqlTools:
                     {
                         "procurement_item_id": pid,
                         "item_title_fa": item["item_title_fa"],
+                        "unit_name": item.get("unit_name"),
+                        "required_qty": item.get("required_qty"),
                         "activity_uid": None,
                         "task_name": None,
                         "boq_items": [],
@@ -195,6 +199,8 @@ class ReadOnlySqlTools:
                             "file_name": vdoc["file_name"] if vdoc else None,
                             "page_number": el["page_number"],
                             "clause_ref": el.get("clause_ref"),
+                            "evidence_page": el["page_number"],
+                            "evidence_clause": el.get("clause_ref"),
                             "is_verified": el.get("is_verified", False),
                         }
                     )
@@ -208,6 +214,8 @@ class ReadOnlySqlTools:
                     {
                         "procurement_item_id": pid,
                         "item_title_fa": item["item_title_fa"],
+                        "unit_name": item.get("unit_name"),
+                        "required_qty": item.get("required_qty"),
                         "activity_uid": act_uid,
                         "task_name": act["task_name"] if act else None,
                         "boq_items": boq_entries,
@@ -297,14 +305,25 @@ class PostgresSqlTools:
         with self._ro_session_cm(self.project_schema, self.allowed_domains) as s:
             rows = s.execute(
                 text(
-                    "SELECT activity_uid, wbs_code, task_name, planned_pct_at_cutoff, "
-                    "actual_pct_at_cutoff, variance_pct, total_float_days, is_critical_verified "
-                    "FROM v_4d_delayed_activities "
-                    "WHERE version_id = :vid "
-                    "AND (:crit = FALSE OR is_critical_verified = TRUE) "
-                    "ORDER BY variance_pct DESC"
+                    "SELECT v.activity_uid, v.wbs_code, v.task_name, v.planned_pct_at_cutoff, "
+                    "v.actual_pct_at_cutoff, v.variance_pct, v.total_float_days, v.is_critical_verified "
+                    "FROM v_4d_delayed_activities v "
+                    "WHERE v.version_id = :vid "
+                    "AND (:crit = FALSE OR v.is_critical_verified = TRUE) "
+                    "AND (:cutoff_date IS NULL OR v.planned_start <= :cutoff_date) "
+                    "AND (:cat04 IS NULL OR v.system_category_fa = :cat04 OR EXISTS ("
+                    "    SELECT 1 FROM bim_4d_links l "
+                    "    JOIN bim_elements e ON e.version_id = l.version_id AND e.revit_element_id = l.revit_element_id "
+                    "    WHERE l.version_id = v.version_id AND l.activity_uid = v.activity_uid AND e.cat04_work_package = :cat04"
+                    ")) "
+                    "ORDER BY v.variance_pct DESC"
                 ),
-                {"vid": self.version_id, "crit": critical_only},
+                {
+                    "vid": self.version_id,
+                    "crit": critical_only,
+                    "cutoff_date": cutoff_date,
+                    "cat04": cat04,
+                },
             ).fetchall()
             return [
                 {
@@ -333,7 +352,8 @@ class PostgresSqlTools:
                     "SELECT boq_row_code, wbs_code, cat04_work_package, item_description_fa, "
                     "unit_name, qty_1_model_bim, qty_2_contractual, qty_3_site_recorded, "
                     "qty_4_consultant_appr, qty_5_paid_settled, unit_rate_rls, "
-                    "approved_amount_mrls, paid_amount_mrls, unpaid_approved_mrls, payment_status_fa "
+                    "approved_amount_mrls, paid_amount_mrls, unpaid_approved_mrls, "
+                    "payment_status_fa, source_file_sheet_row "
                     "FROM v_5d_cost_summary "
                     "WHERE version_id = :vid "
                     "AND (:cat04 IS NULL OR cat04_work_package = :cat04) "
@@ -354,25 +374,72 @@ class PostgresSqlTools:
         with self._ro_session_cm(self.project_schema, self.allowed_domains) as s:
             rows = s.execute(
                 text(
-                    "SELECT procurement_item_id, item_title_fa, activity_uid, linked_task_name, "
-                    "activity_link_verified, evidence_file_name, missing_pr_fields "
+                    "SELECT procurement_item_id, item_title_fa, unit_name, required_qty, "
+                    "activity_uid, linked_task_name, activity_link_verified, "
+                    "evidence_file_name, evidence_page, evidence_clause, evidence_link_verified, "
+                    "missing_pr_fields "
                     "FROM v_procurement_overdue_chain WHERE version_id = :vid"
                 ),
                 {"vid": self.version_id},
             ).fetchall()
-            return [
-                {
-                    "procurement_item_id": r.procurement_item_id,
-                    "item_title_fa": r.item_title_fa,
-                    "activity_uid": r.activity_uid,
-                    "task_name": r.linked_task_name,
-                    "boq_items": [],
-                    "evidence": [{"file_name": r.evidence_file_name}] if r.evidence_file_name else [],
-                    "is_chain_verified": bool(r.activity_link_verified and r.evidence_file_name),
-                    "unverified_reason": None
-                    if (r.activity_link_verified and r.evidence_file_name)
-                    else "تأیید نشده",
-                    "missing_pr_fields": list(r.missing_pr_fields or []),
-                }
-                for r in rows
-            ]
+            boq_rows = s.execute(
+                text(
+                    "SELECT abl.activity_uid, abl.boq_row_code, abl.allocation_ratio, abl.is_verified, "
+                    "l.approved_amount_mrls, l.paid_amount_mrls, l.item_description_fa, l.unit_name "
+                    "FROM activity_boq_links abl "
+                    "JOIN bim_5d_cost_ledger l "
+                    "  ON l.version_id = abl.version_id AND l.boq_row_code = abl.boq_row_code "
+                    "WHERE abl.version_id = :vid"
+                ),
+                {"vid": self.version_id},
+            ).fetchall()
+
+            boq_by_act: dict[str, list[dict[str, Any]]] = defaultdict(list)
+            for b in boq_rows:
+                boq_by_act[b.activity_uid].append(
+                    {
+                        "boq_row_code": b.boq_row_code,
+                        "item_description_fa": b.item_description_fa,
+                        "unit_name": b.unit_name,
+                        "allocation_ratio": float(b.allocation_ratio),
+                        "approved_amount_mrls": float(b.approved_amount_mrls),
+                        "paid_amount_mrls": float(b.paid_amount_mrls),
+                        "is_verified": bool(b.is_verified),
+                    }
+                )
+
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                ev_verified = bool(getattr(r, "evidence_link_verified", False))
+                act_verified = bool(r.activity_link_verified)
+                ev_list = (
+                    [
+                        {
+                            "file_name": r.evidence_file_name,
+                            "page_number": r.evidence_page,
+                            "clause_ref": r.evidence_clause,
+                            "evidence_page": r.evidence_page,
+                            "evidence_clause": r.evidence_clause,
+                            "is_verified": ev_verified,
+                        }
+                    ]
+                    if r.evidence_file_name
+                    else []
+                )
+                is_verified = bool(act_verified and r.evidence_file_name and ev_verified)
+                out.append(
+                    {
+                        "procurement_item_id": r.procurement_item_id,
+                        "item_title_fa": r.item_title_fa,
+                        "unit_name": r.unit_name,
+                        "required_qty": float(r.required_qty) if r.required_qty is not None else None,
+                        "activity_uid": r.activity_uid,
+                        "task_name": r.linked_task_name,
+                        "boq_items": boq_by_act.get(r.activity_uid, []) if r.activity_uid else [],
+                        "evidence": ev_list,
+                        "is_chain_verified": is_verified,
+                        "unverified_reason": None if is_verified else "تأیید نشده",
+                        "missing_pr_fields": list(r.missing_pr_fields or []),
+                    }
+                )
+            return out

@@ -138,10 +138,10 @@ def rollback_version(
     if not target or target.project_code != project_code:
         raise KeyError("NO_PREVIOUS_HEALTHY_VERSION")
 
+    pbirs.trigger_model_refresh(report_path)
     if current_vid and current_vid != target.version_id:
         store.set_version_state(project_code, current_vid, "ROLLED_BACK")
 
-    pbirs.trigger_model_refresh(report_path)
     target.publish_state = "PUBLISHED"
     store.set_version_state(project_code, target.version_id, "PUBLISHED")
     store.set_active_version(project_code, target.version_id)

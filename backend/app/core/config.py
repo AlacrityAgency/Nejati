@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings
 
@@ -35,7 +36,10 @@ class Settings(BaseSettings):
 
     ocr_confidence_threshold: float = float(os.getenv("OCR_CONFIDENCE_THRESHOLD", "0.65"))
     embedding_onnx_model_path: str = os.getenv("EMBEDDING_ONNX_MODEL_PATH", "/opt/models/onnx-multilingual-e5-int8")
-    tiktoken_cache_dir: str = os.getenv("TIKTOKEN_CACHE_DIR", "/Users/dazzle/Desktop/Nejati/flux_core/tokenizer_cache")
+    tiktoken_cache_dir: str = os.getenv(
+        "TIKTOKEN_CACHE_DIR",
+        str(Path(__file__).resolve().parents[3] / "flux_core" / "tokenizer_cache"),
+    )
 
     @property
     def async_database_url(self) -> str:

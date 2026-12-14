@@ -122,22 +122,71 @@ TIKTOKEN_CACHE_DIR=/app/flux_core/tokenizer_cache
 "@ | Set-Content -Path $envFile -Encoding UTF8
 }
 
-Write-Host "[4/6] Loading offline container images (if archive exists)..." -ForegroundColor Cyan
+$composeFile = Join-Path $composeDir "docker-compose.prod.yml"
+Write-Host "[4/6] Preparing container images (offline archive or local source build)..." -ForegroundColor Cyan
 $imgArchive = Join-Path $BundleRoot "payload\bim-portal-images-amd64.tar.zst"
 if (Test-Path $imgArchive) {
+    Write-Host "  [LOAD] Loading offline images from $imgArchive..." -ForegroundColor Gray
     zstd -d -c $imgArchive | docker load
+    if ($LASTEXITCODE -ne 0) { throw "docker load failed with exit code $LASTEXITCODE" }
+} else {
+    $sourceDir = Join-Path $BundleRoot "source"
+    if (-not (Test-Path (Join-Path $sourceDir "backend\Dockerfile"))) {
+        $sourceDir = $BundleRoot
+    }
+    if (-not (Test-Path (Join-Path $sourceDir "backend\Dockerfile"))) {
+        throw "Neither $imgArchive nor source\backend\Dockerfile was found."
+    }
+    Write-Host "  [BUILD] Offline archive not found; building locally via docker compose build from $sourceDir..." -ForegroundColor Yellow
+    $ctxPath = ($sourceDir -replace '\\', '/')
+    $buildOverride = Join-Path $env:TEMP ("bim-portal-build-" + [guid]::NewGuid().ToString("N") + ".yml")
+    @"
+services:
+  backend:
+    build:
+      context: "$ctxPath"
+      dockerfile: backend/Dockerfile
+  celery-fast:
+    build:
+      context: "$ctxPath"
+      dockerfile: workers/Dockerfile
+  celery-slow:
+    build:
+      context: "$ctxPath"
+      dockerfile: workers/Dockerfile
+  portal:
+    build:
+      context: "$ctxPath"
+      dockerfile: portal/Dockerfile
+"@ | Set-Content -Path $buildOverride -Encoding UTF8
+    try {
+        docker compose -f $composeFile -f $buildOverride --env-file $envFile build
+        if ($LASTEXITCODE -ne 0) { throw "docker compose build failed with exit code $LASTEXITCODE" }
+    } finally {
+        Remove-Item -Path $buildOverride -Force -ErrorAction SilentlyContinue
+    }
 }
 
 Write-Host "[5/6] Starting services via docker compose..." -ForegroundColor Cyan
-docker compose -f (Join-Path $composeDir "docker-compose.prod.yml") --env-file $envFile up -d
+docker compose -f $composeFile --env-file $envFile up -d
+if ($LASTEXITCODE -ne 0) { throw "docker compose up failed with exit code $LASTEXITCODE" }
 
-Write-Host "[6/6] Provisioning 10 isolated project schemas..." -ForegroundColor Cyan
-docker compose -f (Join-Path $composeDir "docker-compose.prod.yml") --env-file $envFile exec -T backend python3 /app/db/provision_projects.py --count 10
+Write-Host "[6/6] Provisioning 10 isolated project schemas & initial sysadmin..." -ForegroundColor Cyan
+docker compose -f $composeFile --env-file $envFile exec -T backend python3 /app/db/provision_projects.py --count 10
+if ($LASTEXITCODE -ne 0) { throw "provision_projects.py failed with exit code $LASTEXITCODE" }
 
 $initAdminPw = New-RandomSecret 12
+$pyProvisionSysadmin = "import os, uuid; from sqlalchemy import text; from backend.app.core.db import get_sync_engine; from backend.app.core.security import hash_password; eng = get_sync_engine(); conn = eng.connect(); row = conn.execute(text('INSERT INTO core_iam_finops.users (user_id, username, password_argon2_hash, must_change_password, is_system_admin, is_active, session_epoch) VALUES (:uid, `$`$sysadmin`$`$, :h, TRUE, TRUE, TRUE, 1) ON CONFLICT (username) DO NOTHING RETURNING user_id'), {'uid': str(uuid.uuid4()), 'h': hash_password(os.environ['INIT_ADMIN_PW'])}).fetchone(); conn.commit(); conn.close(); print('SYSADMIN_CREATED' if row else 'SYSADMIN_EXISTS')"
+$sysadminResult = docker compose -f $composeFile --env-file $envFile exec -T -e "INIT_ADMIN_PW=$initAdminPw" backend python -c "$pyProvisionSysadmin"
+if ($LASTEXITCODE -ne 0) { throw "Initial sysadmin provisioning failed with exit code $LASTEXITCODE" }
+
 Write-Host "==========================================================" -ForegroundColor Green
 Write-Host "Installation complete."
 Write-Host "Models directory: $DataRoot\Models"
 Write-Host "Initial System Admin: sysadmin"
-Write-Host "One-Time Temp Password (save now, shown once): $initAdminPw" -ForegroundColor Yellow
+if ($sysadminResult -match "SYSADMIN_CREATED") {
+    Write-Host "One-Time Temp Password (save now, shown once): $initAdminPw" -ForegroundColor Yellow
+} else {
+    Write-Host "System Admin 'sysadmin' already existed in DB (password unchanged)." -ForegroundColor Cyan
+}
 Write-Host "==========================================================" -ForegroundColor Green

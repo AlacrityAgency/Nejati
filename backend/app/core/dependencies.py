@@ -82,7 +82,9 @@ def get_current_auth(
         if mem:
             role_code = mem.role_code
             allowed_domains = list(mem.allowed_domains)
-        elif not user.is_system_admin:
+        elif user.is_system_admin:
+            allowed_domains = ["4D_PLANNING", "5D_COST", "PROCUREMENT", "CONTRACTS_DOCS"]
+        else:
             active_pid = None
             active_pcode = None
 
@@ -101,23 +103,6 @@ def require_system_admin(ctx: AuthContext = Depends(get_current_auth)) -> AuthCo
     if not ctx.user.is_system_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="SYSTEM_ADMIN_REQUIRED")
     return ctx
-
-
-def require_project_roles(*allowed_roles: str):
-    """Enforces project context AND that user has one of allowed_roles (or is_system_admin)."""
-    allowed_set = frozenset(allowed_roles)
-
-    def _checker(ctx: AuthContext = Depends(require_project_context)) -> AuthContext:
-        if ctx.user.is_system_admin:
-            return ctx
-        if ctx.role_code not in allowed_set:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="INSUFFICIENT_PROJECT_ROLE",
-            )
-        return ctx
-
-    return _checker
 
 
 def require_project_context(

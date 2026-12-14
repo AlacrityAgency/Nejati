@@ -12,6 +12,7 @@ RUN pip install --no-cache-dir -e /app/backend
 COPY backend /app/backend
 COPY flux_core /app/flux_core
 COPY db /app/db
+COPY workers ./workers
 
 ENV PYTHONPATH=/app:/app/backend
 ENV TIKTOKEN_CACHE_DIR=/app/flux_core/tokenizer_cache

@@ -41,6 +41,7 @@ class PostgresIamStore:
             active_version_id=str(row.active_version_id) if row.active_version_id else None,
             speckle_project_id=row.speckle_project_id,
             is_active=bool(row.is_active),
+            input_quota_bytes=int(getattr(row, "input_quota_bytes", 5 * 1024**3) or (5 * 1024**3)),
         )
 
     @staticmethod
@@ -85,7 +86,8 @@ class PostgresIamStore:
             rows = s.execute(
                 text(
                     "SELECT project_id, project_code, db_schema_name, project_title_fa, "
-                    "inbox_unc_path, pbirs_report_path, active_version_id, speckle_project_id, is_active "
+                    "inbox_unc_path, pbirs_report_path, input_quota_bytes, "
+                    "active_version_id, speckle_project_id, is_active "
                     "FROM core_iam_finops.projects"
                 )
             ).fetchall()
@@ -120,10 +122,11 @@ class PostgresIamStore:
                 text(
                     "INSERT INTO core_iam_finops.projects "
                     "(project_id, project_code, db_schema_name, project_title_fa, inbox_unc_path, "
-                    "pbirs_report_path, active_version_id, speckle_project_id, is_active) "
-                    "VALUES (:pid, :code, :schema, :title, :inbox, :pbirs, :avid, :speckle, :active) "
+                    "pbirs_report_path, input_quota_bytes, active_version_id, speckle_project_id, is_active) "
+                    "VALUES (:pid, :code, :schema, :title, :inbox, :pbirs, :quota, :avid, :speckle, :active) "
                     "ON CONFLICT (project_id) DO UPDATE SET "
                     "project_title_fa = EXCLUDED.project_title_fa, "
+                    "input_quota_bytes = EXCLUDED.input_quota_bytes, "
                     "active_version_id = EXCLUDED.active_version_id, "
                     "is_active = EXCLUDED.is_active"
                 ),
@@ -134,6 +137,7 @@ class PostgresIamStore:
                     "title": proj.project_title_fa,
                     "inbox": proj.inbox_unc_path,
                     "pbirs": proj.pbirs_report_path,
+                    "quota": proj.input_quota_bytes,
                     "avid": proj.active_version_id,
                     "speckle": proj.speckle_project_id,
                     "active": proj.is_active,
@@ -145,7 +149,8 @@ class PostgresIamStore:
             row = s.execute(
                 text(
                     "SELECT project_id, project_code, db_schema_name, project_title_fa, "
-                    "inbox_unc_path, pbirs_report_path, active_version_id, speckle_project_id, is_active "
+                    "inbox_unc_path, pbirs_report_path, input_quota_bytes, "
+                    "active_version_id, speckle_project_id, is_active "
                     "FROM core_iam_finops.projects WHERE project_code = :code"
                 ),
                 {"code": code},
@@ -157,7 +162,8 @@ class PostgresIamStore:
             row = s.execute(
                 text(
                     "SELECT project_id, project_code, db_schema_name, project_title_fa, "
-                    "inbox_unc_path, pbirs_report_path, active_version_id, speckle_project_id, is_active "
+                    "inbox_unc_path, pbirs_report_path, input_quota_bytes, "
+                    "active_version_id, speckle_project_id, is_active "
                     "FROM core_iam_finops.projects WHERE project_id = :pid"
                 ),
                 {"pid": project_id},
@@ -169,7 +175,8 @@ class PostgresIamStore:
             row = s.execute(
                 text(
                     "SELECT project_id, project_code, db_schema_name, project_title_fa, "
-                    "inbox_unc_path, pbirs_report_path, active_version_id, speckle_project_id, is_active "
+                    "inbox_unc_path, pbirs_report_path, input_quota_bytes, "
+                    "active_version_id, speckle_project_id, is_active "
                     "FROM core_iam_finops.projects WHERE speckle_project_id = :sid"
                 ),
                 {"sid": speckle_id},
@@ -243,6 +250,19 @@ class PostgresIamStore:
                 text("UPDATE core_iam_finops.users SET is_active = FALSE WHERE user_id = :uid"),
                 {"uid": user_id},
             )
+
+    def enable_user(self, user_id: str) -> None:
+        with self._session() as s, s.begin():
+            s.execute(
+                text("UPDATE core_iam_finops.users SET is_active = TRUE WHERE user_id = :uid"),
+                {"uid": user_id},
+            )
+
+    def revoke_user_sessions(self, user_id: str) -> int:
+        from backend.app.core.redis_client import revoke_all_user_sessions
+
+        self.increment_session_epoch(user_id)
+        return revoke_all_user_sessions(user_id)
 
     def set_membership(self, mem: MembershipRecord) -> None:
         with self._session() as s, s.begin():
@@ -326,6 +346,37 @@ class PostgresIamStore:
                     "target": entry.get("target_user_id"),
                     "pid": entry.get("project_id"),
                     "action": entry.get("action_type", "UNKNOWN"),
-                    "meta": json.dumps(entry.get("metadata") or {}, ensure_ascii=False),
+                    "meta": json.dumps(
+                        entry.get("metadata_json") or entry.get("metadata") or {},
+                        ensure_ascii=False,
+                    ),
                 },
             )
+
+    def list_audit_logs(self, action_code: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        from backend.app.iam.audit import sanitize_audit_metadata
+
+        with self._session() as s:
+            rows = s.execute(
+                text(
+                    "SELECT log_id, actor_user_id, target_user_id, project_id, action_type, "
+                    "metadata_json, created_at FROM core_iam_finops.security_audit_logs "
+                    "WHERE (:action IS NULL OR action_type = :action) "
+                    "ORDER BY log_id DESC LIMIT :lim"
+                ),
+                {"action": action_code, "lim": max(1, int(limit))},
+            ).fetchall()
+            return [
+                {
+                    "log_id": r.log_id,
+                    "actor_user_id": str(r.actor_user_id),
+                    "target_user_id": str(r.target_user_id) if r.target_user_id else None,
+                    "project_id": str(r.project_id) if r.project_id else None,
+                    "action_type": r.action_type,
+                    "metadata": sanitize_audit_metadata(
+                        r.metadata_json if isinstance(r.metadata_json, dict) else {}
+                    ),
+                    "created_at": r.created_at.isoformat() if r.created_at else None,
+                }
+                for r in rows
+            ]

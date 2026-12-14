@@ -66,6 +66,23 @@ def _parse_date(val: Any) -> date | None:
     return date.fromisoformat(str(val)[:10])
 
 
+def _compute_planned_pct_at_cutoff(
+    baseline_start: date | None,
+    baseline_finish: date | None,
+    cutoff: date,
+) -> float:
+    if baseline_start is None or baseline_finish is None:
+        return 0.0
+    if cutoff < baseline_start:
+        return 0.0
+    if cutoff >= baseline_finish:
+        return 100.0
+    total_days = max(1, (baseline_finish - baseline_start).days + 1)
+    elapsed_days = (cutoff - baseline_start).days + 1
+    pct = (elapsed_days / total_days) * 100.0
+    return round(min(100.0, max(0.0, pct)), 2)
+
+
 def compute_is_critical_verified(
     total_float_days: float | None,
     predecessors: list[dict[str, Any]],
@@ -107,6 +124,11 @@ def extract_mpp_file(mpp_path: Path, cutoff_date: date | None = None) -> tuple[l
                 )
             has_succ = len(list(task.getSuccessors())) > 0
             tfloat = float(task.getTotalSlack().getDuration()) if task.getTotalSlack() else None
+            b_start = _parse_date(str(task.getBaselineStart())[:10]) if task.getBaselineStart() else _parse_date(str(task.getStart())[:10])
+            b_finish = _parse_date(str(task.getBaselineFinish())[:10]) if task.getBaselineFinish() else _parse_date(str(task.getFinish())[:10])
+            eff_cutoff = cutoff_date or date.today()
+            planned_pct = _compute_planned_pct_at_cutoff(b_start, b_finish, eff_cutoff)
+            actual_pct = min(100.0, max(0.0, float(task.getPercentageComplete() or 0.0)))
             raw_tasks.append(
                 {
                     "activity_uid": str(uid),
@@ -120,8 +142,8 @@ def extract_mpp_file(mpp_path: Path, cutoff_date: date | None = None) -> tuple[l
                     "actual_start": str(task.getActualStart())[:10] if task.getActualStart() else None,
                     "actual_finish": str(task.getActualFinish())[:10] if task.getActualFinish() else None,
                     "weight_factor_pv": float(task.getCost() or 1.0),
-                    "planned_pct_at_cutoff": float(task.getPercentageComplete() or 0.0),
-                    "actual_pct_at_cutoff": float(task.getPercentageComplete() or 0.0),
+                    "planned_pct_at_cutoff": planned_pct,
+                    "actual_pct_at_cutoff": actual_pct,
                     "total_float_days": tfloat,
                     "predecessors_json": preds,
                     "has_successors": has_succ,
@@ -149,7 +171,12 @@ def extract_mpp_file(mpp_path: Path, cutoff_date: date | None = None) -> tuple[l
         is_crit = compute_is_critical_verified(tfloat_val, preds, has_succ)
 
         norm_pv = float(t.get("weight_factor_pv", 1.0)) / total_pv
-        planned_pct = float(t.get("planned_pct_at_cutoff", 0.0))
+        b_start_d = _parse_date(t.get("baseline_start")) or p_start
+        b_finish_d = _parse_date(t.get("baseline_finish")) or p_finish
+        if "planned_pct_at_cutoff" in t and t["planned_pct_at_cutoff"] is not None:
+            planned_pct = float(t["planned_pct_at_cutoff"])
+        else:
+            planned_pct = _compute_planned_pct_at_cutoff(b_start_d, b_finish_d, cutoff_date or date.today())
         actual_pct = float(t.get("actual_pct_at_cutoff", 0.0))
 
         act = ExtractedActivity(

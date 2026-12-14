@@ -12,6 +12,7 @@ PBIX Sanitizer & Compliance Auditor (T0.4)
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import re
 import sys
@@ -24,18 +25,97 @@ if str(ROOT) not in sys.path:
 
 from tests.poc.poc_pbix_inspect import EMAIL_RE, EXTERNAL_URL_RE, TOKEN_RE, inspect_pbix
 
+CREDENTIAL_RE = re.compile(
+    r"(?:(?:password|passwd|pwd|api_key|apikey|secret|access_token|accountkey)\s*[=:]\s*[\"']?([^\s\"';,<>{}\r\n]{4,})|Bearer\s+([A-Za-z0-9._\-+/=]{8,}))",
+    re.IGNORECASE,
+)
+
+
+def _scan_text_for_leaks(
+    target_name: str,
+    raw: str,
+    external_urls: list[dict],
+    redacted_tokens: list[dict],
+    emails_found: list[dict],
+) -> None:
+    for m in EXTERNAL_URL_RE.finditer(raw):
+        external_urls.append({"file": target_name, "url": m.group(0)})
+    for m in TOKEN_RE.finditer(raw):
+        tok = m.group(1)
+        redacted_tokens.append(
+            {
+                "file": target_name,
+                "token_redacted": f"[REDACTED_TOKEN_LEN={len(tok)}]",
+                "length": len(tok),
+            }
+        )
+    for m in CREDENTIAL_RE.finditer(raw):
+        val = m.group(1) or m.group(2) or ""
+        redacted_tokens.append(
+            {
+                "file": target_name,
+                "token_redacted": f"[REDACTED_CREDENTIAL_LEN={len(val)}]",
+                "length": len(val),
+            }
+        )
+    for m in EMAIL_RE.finditer(raw):
+        email = m.group(0)
+        if not email.endswith(".json"):
+            emails_found.append({"file": target_name, "email": "[REDACTED_EMAIL]"})
+
 
 def verify_clean_pbix(pbix_path: Path) -> tuple[bool, dict]:
     report = inspect_pbix(pbix_path)
+    external_urls = list(report.external_urls)
+    redacted_tokens = list(report.redacted_tokens)
+    emails_found = list(report.emails_found)
+
+    with zipfile.ZipFile(pbix_path, "r") as zf:
+        for name in zf.namelist():
+            lower = name.lower()
+            if lower == "datamashup" or lower.endswith("/datamashup"):
+                raw_bytes = zf.read(name)
+                _scan_text_for_leaks(
+                    name,
+                    raw_bytes.decode("utf-8", errors="replace"),
+                    external_urls,
+                    redacted_tokens,
+                    emails_found,
+                )
+                pk_idx = raw_bytes.find(b"PK\x03\x04")
+                if pk_idx != -1:
+                    try:
+                        with zipfile.ZipFile(io.BytesIO(raw_bytes[pk_idx:]), "r") as inner_zf:
+                            for inner_name in inner_zf.namelist():
+                                inner_txt = inner_zf.read(inner_name).decode("utf-8", errors="replace")
+                                _scan_text_for_leaks(
+                                    f"{name}!/{inner_name}",
+                                    inner_txt,
+                                    external_urls,
+                                    redacted_tokens,
+                                    emails_found,
+                                )
+                    except Exception:
+                        pass
+            elif lower == "xl/connections.xml" or lower.endswith("/xl/connections.xml"):
+                conn_txt = zf.read(name).decode("utf-8", errors="replace")
+                _scan_text_for_leaks(
+                    name,
+                    conn_txt,
+                    external_urls,
+                    redacted_tokens,
+                    emails_found,
+                )
+
     leaks = {
-        "external_urls": report.external_urls,
-        "redacted_tokens": report.redacted_tokens,
-        "emails_found": report.emails_found,
+        "external_urls": external_urls,
+        "redacted_tokens": redacted_tokens,
+        "emails_found": emails_found,
     }
     is_clean = (
-        len(report.external_urls) == 0
-        and len(report.redacted_tokens) == 0
-        and len(report.emails_found) == 0
+        len(external_urls) == 0
+        and len(redacted_tokens) == 0
+        and len(emails_found) == 0
     )
     return is_clean, {
         "status": "CLEAN" if is_clean else "FAIL/DETECTED",
@@ -62,11 +142,19 @@ def sanitize_pbix_metadata(
     ) as zout:
         for item in zin.infolist():
             data = zin.read(item.filename)
-            if item.filename.endswith("visual.json") or item.filename == "Report/Layout":
+            if (
+                item.filename.endswith("visual.json")
+                or item.filename == "Report/Layout"
+                or item.filename.lower() == "xl/connections.xml"
+            ):
                 txt = data.decode("utf-8", errors="replace")
                 txt = EXTERNAL_URL_RE.sub(internal_speckle_url, txt)
                 txt = TOKEN_RE.sub(
                     lambda m: m.group(0).replace(m.group(1), ""), txt
+                )
+                txt = CREDENTIAL_RE.sub(
+                    lambda m: m.group(0).replace(m.group(1) or m.group(2) or "", "[REDACTED]"),
+                    txt,
                 )
                 txt = re.sub(
                     r'(\\?"userEmail\\?"\s*:\s*\\?")([^"\\]+)(\\?")',

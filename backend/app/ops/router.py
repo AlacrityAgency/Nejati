@@ -15,6 +15,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import urllib.request
 import zipfile
 from datetime import UTC, datetime
@@ -107,19 +108,29 @@ def ops_health(
 ):
     settings = get_settings()
     mount_root = Path(settings.projects_smb_mount_path)
-    usage_target = mount_root if mount_root.exists() else Path("/tmp")
+    usage_target = mount_root if mount_root.exists() else Path(tempfile.gettempdir())
     disk = shutil.disk_usage(usage_target)
 
-    projects_disk = [
-        {
-            "project_code": p.project_code,
-            "is_active": p.is_active,
-            "active_version_id": p.active_version_id,
-            "quota_gb": 5.0,
-            "used_bytes": _dir_size_bytes(mount_root / p.project_code),
-        }
-        for p in iam_store.projects_by_code.values()
-    ]
+    from workers.tasks_ocr_rag import get_rag_store
+
+    rag_store = get_rag_store()
+    projects_disk = []
+    for p in iam_store.projects_by_code.values():
+        try:
+            docs_indexed = rag_store.count_indexed_docs(p.project_code, p.active_version_id)
+        except Exception:
+            docs_indexed = 0
+        quota_bytes = getattr(p, "input_quota_bytes", 5 * 1024**3)
+        projects_disk.append(
+            {
+                "project_code": p.project_code,
+                "is_active": p.is_active,
+                "active_version_id": p.active_version_id,
+                "docs_indexed": docs_indexed,
+                "quota_gb": round(quota_bytes / (1024**3), 2),
+                "used_bytes": _dir_size_bytes(mount_root / p.project_code),
+            }
+        )
     return {
         "services": {
             "backend": "UP",
@@ -146,48 +157,127 @@ def trigger_backup(
     settings = get_settings()
     ts = datetime.now(UTC).strftime("%Y%m%d_%H%M%S")
     backup_rel = f"Backups/{ts}"
-    backup_status = "BACKUP_QUEUED"
     pg_dump_bin = shutil.which("pg_dump")
 
-    if settings.use_postgres_store and pg_dump_bin:
-        target_dir = Path(settings.projects_smb_mount_path) / backup_rel
-        target_dir.mkdir(parents=True, exist_ok=True)
-        dump_file = target_dir / f"{settings.postgres_db}_{ts}.sql"
-        env = dict(os.environ)
-        if settings.postgres_password:
-            env["PGPASSWORD"] = settings.postgres_password
-        try:
-            subprocess.run(
-                [
-                    pg_dump_bin,
-                    "-h",
-                    settings.postgres_host,
-                    "-p",
-                    str(settings.postgres_port),
-                    "-U",
-                    settings.postgres_user,
-                    "-d",
-                    settings.postgres_db,
-                    "-f",
-                    str(dump_file),
-                ],
-                env=env,
-                check=True,
-                capture_output=True,
-                timeout=30,
-            )
-            backup_status = "BACKUP_COMPLETED"
-        except Exception as exc:
-            append_ops_log(f"pg_dump failed: {exc}")
-            backup_status = "BACKUP_FAILED"
+    if not settings.use_postgres_store:
+        backup_dir = Path(tempfile.gettempdir()) / "bim_backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        out_file = backup_dir / f"bim_backup_{ts}.json"
+        snapshot = {
+            "backup_id": ts,
+            "created_at": datetime.now(UTC).isoformat(),
+            "mode": "IN_MEMORY",
+            "projects": [
+                {
+                    "project_id": p.project_id,
+                    "project_code": p.project_code,
+                    "project_title_fa": p.project_title_fa,
+                    "active_version_id": p.active_version_id,
+                    "is_active": p.is_active,
+                    "input_quota_bytes": getattr(p, "input_quota_bytes", 5 * 1024**3),
+                }
+                for p in iam_store.projects_by_code.values()
+            ],
+            "users": [
+                {
+                    "user_id": u.user_id,
+                    "username": u.username,
+                    "is_system_admin": u.is_system_admin,
+                    "is_active": u.is_active,
+                    "must_change_password": u.must_change_password,
+                    "session_epoch": u.session_epoch,
+                }
+                for u in iam_store.users_by_id.values()
+            ],
+            "audit_logs": iam_store.list_audit_logs(limit=200),
+            "logs_redacted": [scrub_diagnostic_line(l) for l in _runtime_error_logs],
+        }
+        out_file.write_text(json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
+        size_bytes = out_file.stat().st_size
+        record_audit_event(
+            iam_store,
+            actor_user_id=admin.user.user_id,
+            action_type="BACKUP_TRIGGERED",
+            metadata={"backup_id": ts, "status": "BACKUP_COMPLETED", "size_bytes": size_bytes},
+        )
+        return {
+            "status": "BACKUP_COMPLETED",
+            "backup_id": ts,
+            "target_dir": str(backup_dir),
+            "backup_file": str(out_file),
+            "size_bytes": size_bytes,
+        }
 
-    record_audit_event(
-        iam_store,
-        actor_user_id=admin.user.user_id,
-        action_type="BACKUP_TRIGGERED",
-        metadata={"backup_id": ts, "status": backup_status},
-    )
-    return {"status": backup_status, "backup_id": ts, "target_dir": backup_rel}
+    if not pg_dump_bin:
+        detail = "pg_dump binary not found on PATH"
+        append_ops_log(f"pg_dump failed: {detail}")
+        record_audit_event(
+            iam_store,
+            actor_user_id=admin.user.user_id,
+            action_type="BACKUP_TRIGGERED",
+            metadata={"backup_id": ts, "status": "BACKUP_FAILED"},
+        )
+        return {
+            "status": "BACKUP_FAILED",
+            "backup_id": ts,
+            "target_dir": backup_rel,
+            "detail": detail,
+        }
+
+    target_dir = Path(settings.projects_smb_mount_path) / backup_rel
+    target_dir.mkdir(parents=True, exist_ok=True)
+    dump_file = target_dir / f"{settings.postgres_db}_{ts}.sql"
+    env = dict(os.environ)
+    if settings.postgres_password:
+        env["PGPASSWORD"] = settings.postgres_password
+    try:
+        subprocess.run(
+            [
+                pg_dump_bin,
+                "-h",
+                settings.postgres_host,
+                "-p",
+                str(settings.postgres_port),
+                "-U",
+                settings.postgres_user,
+                "-d",
+                settings.postgres_db,
+                "-f",
+                str(dump_file),
+            ],
+            env=env,
+            check=True,
+            capture_output=True,
+            timeout=30,
+        )
+        record_audit_event(
+            iam_store,
+            actor_user_id=admin.user.user_id,
+            action_type="BACKUP_TRIGGERED",
+            metadata={"backup_id": ts, "status": "BACKUP_COMPLETED"},
+        )
+        return {
+            "status": "BACKUP_COMPLETED",
+            "backup_id": ts,
+            "target_dir": backup_rel,
+            "backup_file": str(dump_file),
+            "size_bytes": dump_file.stat().st_size if dump_file.exists() else 0,
+        }
+    except Exception as exc:
+        err_detail = scrub_diagnostic_line(str(exc))
+        append_ops_log(f"pg_dump failed: {err_detail}")
+        record_audit_event(
+            iam_store,
+            actor_user_id=admin.user.user_id,
+            action_type="BACKUP_TRIGGERED",
+            metadata={"backup_id": ts, "status": "BACKUP_FAILED"},
+        )
+        return {
+            "status": "BACKUP_FAILED",
+            "backup_id": ts,
+            "target_dir": backup_rel,
+            "detail": err_detail,
+        }
 
 
 @router.get("/diagnostics-bundle")
